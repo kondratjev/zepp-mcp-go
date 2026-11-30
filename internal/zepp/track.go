@@ -74,7 +74,11 @@ func (c *Client) WorkoutTrack(ctx context.Context, trackID, source string, start
 			start = time.Unix(sec, 0).UTC()
 		}
 	}
-	return ParseWorkoutTrack(detail, trackID, source, start), nil
+	track := ParseWorkoutTrack(detail, trackID, source, start)
+	if len(track.Points) == 0 {
+		return WorkoutTrack{}, errors.New("zepp: workout has no track points")
+	}
+	return track, nil
 }
 
 func ParseWorkoutTrack(detail map[string]any, trackID, source string, start time.Time) WorkoutTrack {

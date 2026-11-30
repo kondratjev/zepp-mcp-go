@@ -1,6 +1,9 @@
 package zepp
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -39,5 +42,23 @@ func TestGPXRequiresGPS(t *testing.T) {
 	track := ParseWorkoutTrack(map[string]any{"data": map[string]any{"heart_rate": "0,90;10,2"}}, "1", "", time.Time{})
 	if _, err := track.GPX(); err == nil {
 		t.Fatal("expected no-GPS error")
+	}
+}
+
+func TestWorkoutTrackRejectsAPIErrorAndEmpty(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("trackid") == "missing" {
+			writeTestJSON(w, map[string]any{"error": "Bad Request", "status": 400})
+			return
+		}
+		writeTestJSON(w, map[string]any{})
+	}))
+	defer srv.Close()
+	c := NewClient(Credentials{AppToken: "token", APIBase: srv.URL, UserID: "777"})
+	if _, err := c.WorkoutTrack(context.Background(), "missing", "", time.Time{}); err == nil {
+		t.Fatal("expected API error")
+	}
+	if _, err := c.WorkoutTrack(context.Background(), "empty", "", time.Time{}); err == nil {
+		t.Fatal("expected empty-track error")
 	}
 }

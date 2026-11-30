@@ -655,6 +655,9 @@ func (c *Client) WorkoutDetail(ctx context.Context, trackID, source string) (map
 	if err := c.getJSON(ctx, u, &out); err != nil {
 		return nil, err
 	}
+	if message := text(out["error"]); message != "" {
+		return nil, &APIError{Status: integer(out["status"]), Message: message}
+	}
 	return out, nil
 }
 
