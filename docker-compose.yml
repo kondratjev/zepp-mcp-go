@@ -1,0 +1,24 @@
+services:
+  zepp:
+    build: .
+    env_file: .env
+    environment:
+      PORT: 8000
+    expose:
+      - "8000"
+    mem_limit: 128m
+    memswap_limit: 128m
+    volumes:
+      - zepp-config:/home/app/.zepp-mcp
+    labels:
+      caddy: "{$$DOMAIN}"
+      caddy.handle_path: "/{$$MCP_SECRET}/zepp/*"
+      caddy.handle_path.0_reverse_proxy: "{{upstreams 8000}}"
+    networks:
+      - mcp-edge
+    restart: unless-stopped
+volumes:
+  zepp-config:
+networks:
+  mcp-edge:
+    external: true

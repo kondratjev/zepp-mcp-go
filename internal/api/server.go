@@ -1,0 +1,321 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kondratjev/zepp-mcp-go/internal/config"
+	"github.com/kondratjev/zepp-mcp-go/internal/zepp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"golang.org/x/sync/singleflight"
+)
+
+const defaultCacheTTL = 5 * time.Minute
+
+type SetupInput struct {
+	AppToken string `json:"apptoken"`
+	UserID   string `json:"user_id,omitempty"`
+	Region   string `json:"region,omitempty"`
+	Timezone string `json:"timezone,omitempty"`
+	Profile  string `json:"profile,omitempty"`
+}
+
+type AuthStatus struct {
+	Configured   bool   `json:"configured"`
+	Profile      string `json:"profile"`
+	Region       string `json:"region"`
+	UserID       string `json:"user_id,omitempty"`
+	TokenPresent bool   `json:"token_present"`
+	ConfigPath   string `json:"config_path"`
+	CacheAgeSecs int64  `json:"cache_age_seconds"`
+	Message      string `json:"message,omitempty"`
+}
+
+type Server struct {
+	mcp   *mcp.Server
+	cfg   *config.Config
+	cfgMu sync.Mutex
+
+	statesMu sync.Mutex
+	states   map[string]*accountState
+	ttl      time.Duration
+}
+
+type accountState struct {
+	mu        sync.Mutex
+	snapshot  *zepp.Snapshot
+	fetchedAt time.Time
+	lastErr   error
+	flight    singleflight.Group
+}
+
+type userKey struct{}
+
+func WithUser(ctx context.Context, user string) context.Context {
+	return context.WithValue(ctx, userKey{}, user)
+}
+
+func UserID(ctx context.Context) string {
+	if v, ok := ctx.Value(userKey{}).(string); ok {
+		return v
+	}
+	return ""
+}
+
+func New(s *mcp.Server) (*Server, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+	return NewWithConfig(s, cfg), nil
+}
+
+func NewWithConfig(s *mcp.Server, cfg *config.Config) *Server {
+	ttl := defaultCacheTTL
+	if v := strings.TrimSpace(os.Getenv("ZEPP_CACHE_TTL")); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			ttl = d
+		}
+	}
+	return &Server{mcp: s, cfg: cfg, states: map[string]*accountState{}, ttl: ttl}
+}
+
+func (s *Server) MCP() *mcp.Server   { return s.mcp }
+func (s *Server) ConfigPath() string { return s.cfg.Path() }
+
+func (s *Server) state(name string) *accountState {
+	s.statesMu.Lock()
+	defer s.statesMu.Unlock()
+	st, ok := s.states[name]
+	if !ok {
+		st = &accountState{}
+		s.states[name] = st
+	}
+	return st
+}
+
+func (s *Server) Snapshot(ctx context.Context, refresh bool) (*zepp.Snapshot, error) {
+	name := profileName(ctx)
+	st := s.state(name)
+	if !refresh {
+		st.mu.Lock()
+		if st.snapshot != nil && time.Since(st.fetchedAt) < s.ttl {
+			snap := st.snapshot
+			st.mu.Unlock()
+			return snap, nil
+		}
+		st.mu.Unlock()
+	}
+	ch := st.flight.DoChan("snapshot", func() (any, error) {
+		return s.fetch(context.WithoutCancel(ctx), name)
+	})
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case res := <-ch:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		return res.Val.(*zepp.Snapshot), nil
+	}
+}
+
+func (s *Server) Refresh(ctx context.Context) (*zepp.Snapshot, error) {
+	return s.Snapshot(ctx, true)
+}
+
+func (s *Server) fetch(ctx context.Context, name string) (*zepp.Snapshot, error) {
+	s.cfgMu.Lock()
+	region := s.cfg.Region
+	days := s.cfg.Days
+	s.cfgMu.Unlock()
+	profile := s.cfg.GetProfile(name)
+	if profile == nil || profile.AppToken == "" {
+		return nil, fmt.Errorf("unknown profile %q: call setup_credentials", name)
+	}
+	client := zepp.NewClient(zepp.Credentials{AppToken: profile.AppToken, Region: profile.Region, APIBase: profile.APIBase, UserID: profile.UserID, Timezone: profile.Timezone})
+	if _, err := client.Profile(ctx); err != nil {
+		return nil, err
+	}
+	snap, err := client.Sync(ctx, days)
+	if err != nil {
+		return nil, err
+	}
+	profile.UserID = snap.UserID
+	if profile.Region == "" {
+		profile.Region = region
+	}
+	s.cfg.PutProfile(name, *profile)
+	_ = s.cfg.Save()
+
+	st := s.state(name)
+	st.mu.Lock()
+	st.snapshot = &snap
+	st.fetchedAt = time.Now()
+	st.lastErr = nil
+	st.mu.Unlock()
+	return &snap, nil
+}
+
+func (s *Server) Region() string {
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
+	return s.cfg.Region
+}
+
+func (s *Server) WorkoutDetail(ctx context.Context, trackID string) (map[string]any, error) {
+	name := profileName(ctx)
+	profile := s.cfg.GetProfile(name)
+	if profile == nil || profile.AppToken == "" {
+		return nil, fmt.Errorf("unknown profile %q: call setup_credentials", name)
+	}
+	client := zepp.NewClient(zepp.Credentials{AppToken: profile.AppToken, Region: profile.Region, APIBase: profile.APIBase, UserID: profile.UserID, Timezone: profile.Timezone})
+	return client.WorkoutDetail(ctx, trackID)
+}
+
+func (s *Server) Setup(ctx context.Context, in SetupInput) (config.Profile, error) {
+	token := strings.TrimSpace(in.AppToken)
+	if token == "" {
+		return config.Profile{}, errors.New("apptoken is required")
+	}
+	region := in.Region
+	if region == "" {
+		region = s.cfg.Region
+	}
+	if _, ok := zepp.Regions[region]; !ok {
+		return config.Profile{}, fmt.Errorf("unsupported region %q (global, eu, us)", region)
+	}
+	name := in.Profile
+	if name == "" {
+		name = profileName(ctx)
+	}
+	if name == "" {
+		name = "default"
+	}
+	timezone := in.Timezone
+	if timezone == "" {
+		timezone = "Local"
+	}
+	base := strings.TrimSpace(os.Getenv("ZEPP_API_BASE"))
+	client := zepp.NewClient(zepp.Credentials{AppToken: token, Region: region, APIBase: base, UserID: strings.TrimSpace(in.UserID), Timezone: timezone})
+	profileInfo, err := client.Profile(ctx)
+	if err != nil {
+		return config.Profile{}, err
+	}
+	p := config.Profile{AppToken: token, UserID: profileInfo.UserID, Region: region, APIBase: profileInfo.APIBase, Timezone: timezone}
+	s.cfg.PutProfile(name, p)
+	if err := s.cfg.Save(); err != nil {
+		s.cfg.DeleteProfile(name)
+		return config.Profile{}, err
+	}
+	st := s.state(name)
+	st.mu.Lock()
+	st.snapshot = nil
+	st.fetchedAt = time.Time{}
+	st.lastErr = nil
+	st.mu.Unlock()
+	return p, nil
+}
+
+func (s *Server) AuthStatus(ctx context.Context) AuthStatus {
+	name := profileName(ctx)
+	s.cfgMu.Lock()
+	region := s.cfg.Region
+	s.cfgMu.Unlock()
+	status := AuthStatus{Profile: name, Region: region, ConfigPath: s.cfg.Path()}
+	p := s.cfg.GetProfile(name)
+	if p != nil {
+		status.Configured = p.AppToken != ""
+		status.TokenPresent = p.AppToken != ""
+		status.UserID = p.UserID
+		if p.Region != "" {
+			status.Region = p.Region
+		}
+	}
+	st := s.state(name)
+	st.mu.Lock()
+	if !st.fetchedAt.IsZero() {
+		status.CacheAgeSecs = int64(time.Since(st.fetchedAt).Seconds())
+	}
+	if st.lastErr != nil {
+		status.Message = st.lastErr.Error()
+	}
+	st.mu.Unlock()
+	if status.Configured && status.Message == "" {
+		status.Message = "apptoken saved; the first read syncs data"
+	}
+	return status
+}
+
+func profileName(ctx context.Context) string {
+	if v := strings.TrimSpace(UserID(ctx)); v != "" {
+		return v
+	}
+	return "default"
+}
+
+func ToolResult(data any) (*mcp.CallToolResult, any, error) {
+	b, err := json.Marshal(Redact(data))
+	if err != nil {
+		return nil, nil, err
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}, nil, nil
+}
+
+func ErrorResult(code, message string, hint string) (*mcp.CallToolResult, any, error) {
+	errObj := map[string]any{"code": code, "message": message}
+	if hint != "" {
+		errObj["hint"] = hint
+	}
+	payload := map[string]any{"error": errObj}
+	res, _, err := ToolResult(payload)
+	if res != nil {
+		res.IsError = true
+	}
+	return res, nil, err
+}
+
+var secretKeys = map[string]bool{
+	"apptoken": true, "app_token": true, "token": true, "authorization": true,
+	"cookie": true, "set-cookie": true, "password": true,
+}
+
+func Redact(v any) any {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return v
+	}
+	var out any
+	if json.Unmarshal(b, &out) != nil {
+		return v
+	}
+	return redactJSON(out)
+}
+
+func redactJSON(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			if secretKeys[strings.ToLower(k)] {
+				continue
+			}
+			out[k] = redactJSON(val)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, val := range x {
+			out[i] = redactJSON(val)
+		}
+		return out
+	default:
+		return v
+	}
+}

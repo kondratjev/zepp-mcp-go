@@ -1,0 +1,14 @@
+FROM alpine:3.24
+LABEL io.modelcontextprotocol.server.name="io.github.kondratjev/zepp-mcp-go"
+RUN apk add --no-cache ca-certificates tzdata \
+    && addgroup -g 10001 app \
+    && adduser -D -H -u 10001 -G app app \
+    && mkdir -p /home/app/.zepp-mcp \
+    && chown -R app:app /home/app
+COPY zepp-mcp /usr/local/bin/zepp-mcp
+USER app
+WORKDIR /home/app
+ENV HOME=/home/app
+VOLUME ["/home/app/.zepp-mcp"]
+EXPOSE 8000
+ENTRYPOINT ["/usr/local/bin/zepp-mcp"]

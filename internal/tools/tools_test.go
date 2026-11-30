@@ -1,0 +1,149 @@
+package tools
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/kondratjev/zepp-mcp-go/internal/api"
+	"github.com/kondratjev/zepp-mcp-go/internal/config"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+var allToolNames = []string{
+	"check_auth_status", "setup_credentials", "get_profile", "get_daily_summary",
+	"get_sleep", "get_heart_rate", "list_workouts", "get_workout_detail",
+	"get_body_measurements", "get_trend", "compare_periods", "get_raw_collection",
+	"refresh_sync", "export_data",
+}
+
+func TestToolsListAndReads(t *testing.T) {
+	srv := fakeZepp(t)
+	defer srv.Close()
+	t.Setenv("ZEPP_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ZEPP_API_BASE", srv.URL)
+	t.Setenv("ZEPP_WEIGHT_API", srv.URL)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := api.NewWithConfig(mcp.NewServer(&mcp.Implementation{Name: "test", Version: "test"}, nil), cfg)
+	RegisterAll(server)
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	if _, err := server.MCP().Connect(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "client", Version: "test"}, nil)
+	cs, err := client.Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+
+	list, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Tools) != len(allToolNames) {
+		t.Fatalf("tool count = %d", len(list.Tools))
+	}
+	names := map[string]bool{}
+	for _, tool := range list.Tools {
+		names[tool.Name] = true
+		if tool.Name != "setup_credentials" && (tool.Annotations == nil || !tool.Annotations.ReadOnlyHint) {
+			t.Fatalf("%s not read-only", tool.Name)
+		}
+	}
+	for _, name := range allToolNames {
+		if !names[name] {
+			t.Fatalf("missing tool %s", name)
+		}
+	}
+
+	setup := callJSON(t, cs, "setup_credentials", map[string]any{"apptoken": "token-1"})
+	if setup["user_id"] != "777" {
+		t.Fatalf("setup = %v", setup)
+	}
+	status := callJSON(t, cs, "check_auth_status", map[string]any{})
+	if status["configured"] != true || status["token_present"] != true {
+		t.Fatalf("status = %v", status)
+	}
+	daily := callJSON(t, cs, "get_daily_summary", map[string]any{})
+	if daily["count"].(float64) != 1 {
+		t.Fatalf("daily = %v", daily)
+	}
+	trend := callJSON(t, cs, "get_trend", map[string]any{"metric": "steps"})
+	if trend["trend"].(map[string]any)["count"].(float64) != 1 {
+		t.Fatalf("trend = %v", trend)
+	}
+	raw := callJSON(t, cs, "get_raw_collection", map[string]any{"collection": "band"})
+	if raw["collection"] != "band" {
+		t.Fatalf("raw = %v", raw)
+	}
+	export := callJSON(t, cs, "export_data", map[string]any{"dataset": "daily", "format": "csv"})
+	if export["content"] == "" {
+		t.Fatalf("export = %v", export)
+	}
+}
+
+func callJSON(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) map[string]any {
+	t.Helper()
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.IsError {
+		t.Fatalf("%s error: %s", name, contentText(res))
+	}
+	var out map[string]any
+	if err := json.Unmarshal([]byte(contentText(res)), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func contentText(res *mcp.CallToolResult) string {
+	for _, c := range res.Content {
+		if text, ok := c.(*mcp.TextContent); ok {
+			return text.Text
+		}
+	}
+	return ""
+}
+
+func fakeZepp(t *testing.T) *httptest.Server {
+	t.Helper()
+	today := time.Now().Format("2006-01-02")
+	summary, _ := json.Marshal(map[string]any{"stp": map[string]any{"ttl": 1000, "dis": 700, "cal": 30}})
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("apptoken") != "token-1" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/v1/data/band_data.json":
+			if r.URL.Query().Get("query_type") == "detail" {
+				writeJSON(w, map[string]any{"data": []any{}})
+				return
+			}
+			writeJSON(w, map[string]any{"data": []any{map[string]any{"uid": "777", "date_time": today, "summary": base64.StdEncoding.EncodeToString(summary)}}})
+		case "/v1/sport/run/history.json":
+			writeJSON(w, map[string]any{"data": map[string]any{"summary": []any{}}})
+		case "/users/777/members/-1/weightRecords":
+			writeJSON(w, map[string]any{"items": []any{}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}

@@ -1,0 +1,117 @@
+package zepp
+
+import "time"
+
+const (
+	DefaultRegion   = "global"
+	DefaultDays     = 2200
+	DefaultTimezone = "Local"
+)
+
+type Profile struct {
+	UserID   string `json:"user_id"`
+	Region   string `json:"region"`
+	APIBase  string `json:"api_base"`
+	Timezone string `json:"timezone"`
+}
+
+type Daily struct {
+	Date       string  `json:"date"`
+	Steps      int64   `json:"steps"`
+	DistanceM  float64 `json:"distance_m"`
+	ActiveKcal float64 `json:"active_kcal"`
+	RestingHR  int     `json:"resting_hr,omitempty"`
+}
+
+type Sleep struct {
+	Date            string `json:"date"`
+	StartAt         string `json:"start_at,omitempty"`
+	EndAt           string `json:"end_at,omitempty"`
+	DurationMinutes int    `json:"duration_minutes"`
+	DeepMinutes     int    `json:"deep_minutes"`
+	LightMinutes    int    `json:"light_minutes"`
+	REMMinutes      int    `json:"rem_minutes"`
+	AwakeMinutes    int    `json:"awake_minutes"`
+	WakeCount       int    `json:"wake_count"`
+	Score           int    `json:"score,omitempty"`
+	RestingHR       int    `json:"resting_hr,omitempty"`
+}
+
+type HeartRate struct {
+	Timestamp  time.Time `json:"timestamp"`
+	Date       string    `json:"date"`
+	Minute     int       `json:"minute"`
+	BPM        int       `json:"bpm"`
+	SampleType string    `json:"sample_type"`
+}
+
+type Workout struct {
+	ID           string    `json:"id"`
+	Type         string    `json:"type"`
+	StartAt      time.Time `json:"start_at"`
+	EndAt        time.Time `json:"end_at,omitempty"`
+	DurationMin  int       `json:"duration_minutes"`
+	DistanceM    float64   `json:"distance_m,omitempty"`
+	CaloriesKcal float64   `json:"calories_kcal,omitempty"`
+	AvgHR        int       `json:"avg_heart_rate_bpm,omitempty"`
+	MaxHR        int       `json:"max_heart_rate_bpm,omitempty"`
+}
+
+type Body struct {
+	Timestamp    time.Time `json:"timestamp"`
+	Date         string    `json:"date"`
+	WeightKg     float64   `json:"weight_kg"`
+	BMI          float64   `json:"bmi,omitempty"`
+	BodyFatPct   float64   `json:"body_fat_pct,omitempty"`
+	MusclePct    float64   `json:"muscle_pct,omitempty"`
+	WaterPct     float64   `json:"body_water_pct,omitempty"`
+	BoneMassKg   float64   `json:"bone_mass_kg,omitempty"`
+	VisceralFat  int       `json:"visceral_fat,omitempty"`
+	BMR          int       `json:"bmr,omitempty"`
+	MetabolicAge int       `json:"metabolic_age,omitempty"`
+}
+
+type Snapshot struct {
+	UserID    string         `json:"user_id"`
+	Dailies   []Daily        `json:"dailies"`
+	Sleep     []Sleep        `json:"sleep"`
+	HeartRate []HeartRate    `json:"heart_rate"`
+	Workouts  []Workout      `json:"workouts"`
+	Body      []Body         `json:"body"`
+	FetchedAt time.Time      `json:"fetched_at"`
+	Days      int            `json:"days"`
+	Raw       map[string]any `json:"-"`
+}
+
+type TrendPoint struct {
+	Start string  `json:"start"`
+	Value float64 `json:"value"`
+	Count int     `json:"count"`
+}
+
+type Trend struct {
+	Metric       string       `json:"metric"`
+	Points       []TrendPoint `json:"points"`
+	Count        int          `json:"count"`
+	First        *float64     `json:"first"`
+	Last         *float64     `json:"last"`
+	Change       *float64     `json:"change"`
+	Min          *float64     `json:"min"`
+	Max          *float64     `json:"max"`
+	Avg          *float64     `json:"avg"`
+	SlopePerWeek *float64     `json:"slope_per_week"`
+}
+
+type CompareResult struct {
+	FromDate string        `json:"from_date"`
+	ToDate   string        `json:"to_date"`
+	Metrics  []MetricDelta `json:"metrics"`
+}
+
+type MetricDelta struct {
+	Metric string   `json:"metric"`
+	From   *float64 `json:"from"`
+	To     *float64 `json:"to"`
+	Delta  *float64 `json:"delta"`
+	Pct    *float64 `json:"pct"`
+}

@@ -1,0 +1,8 @@
+.git
+.github
+docs
+dist
+zepp-mcp
+.env
+.superpowers
+README.md
