@@ -3,7 +3,7 @@
 [![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![MCP 2025-06-18](https://img.shields.io/badge/MCP-2025--06--18-6E56CF)](https://modelcontextprotocol.io)
 [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Tools](https://img.shields.io/badge/tools-14-blue)](#-tools)
+[![Tools](https://img.shields.io/badge/tools-18-blue)](#-tools)
 
 Read-only MCP server for the unofficial Zepp cloud. It reads daily activity, sleep,
 heart rate, workouts and body composition from an existing `apptoken`.
@@ -84,6 +84,10 @@ when you prefer to save the token through MCP instead of the environment.
 | `get_heart_rate` | Resting and minute-level passive heart rate. |
 | `list_workouts` | Workout history with type, duration, distance, calories and heart rate. |
 | `get_workout_detail` | Raw detail for one workout track id. |
+| `get_stress` | Daily stress with zone percentages and 5-minute HRV readings. |
+| `get_training_load` | Exercise score, recovery and ATL/CTL/TSB training load. |
+| `get_sport_load` | Daily and weekly training load with the optimal range. |
+| `get_vo2_max` | VO2 max estimates from qualifying outdoor workouts. |
 | `get_body_measurements` | Weight and body-composition records. |
 
 ### Analytics and export

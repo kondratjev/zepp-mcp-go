@@ -169,14 +169,53 @@ func (s *Server) Region() string {
 	return s.cfg.Region
 }
 
-func (s *Server) WorkoutDetail(ctx context.Context, trackID string) (map[string]any, error) {
+func (s *Server) clientFor(ctx context.Context) (*zepp.Client, error) {
 	name := profileName(ctx)
 	profile := s.cfg.GetProfile(name)
 	if profile == nil || profile.AppToken == "" {
 		return nil, fmt.Errorf("unknown profile %q: call setup_credentials", name)
 	}
-	client := zepp.NewClient(zepp.Credentials{AppToken: profile.AppToken, Region: profile.Region, APIBase: profile.APIBase, UserID: profile.UserID, Timezone: profile.Timezone})
-	return client.WorkoutDetail(ctx, trackID)
+	return zepp.NewClient(zepp.Credentials{AppToken: profile.AppToken, Region: profile.Region, APIBase: profile.APIBase, UserID: profile.UserID, Timezone: profile.Timezone}), nil
+}
+
+func (s *Server) WorkoutDetail(ctx context.Context, trackID, source string) (map[string]any, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.WorkoutDetail(ctx, trackID, source)
+}
+
+func (s *Server) Stress(ctx context.Context, from, to string) ([]zepp.Stress, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.Stress(ctx, from, to)
+}
+
+func (s *Server) TrainingLoad(ctx context.Context, from, to string) ([]zepp.TrainingLoad, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.TrainingLoad(ctx, from, to)
+}
+
+func (s *Server) SportLoad(ctx context.Context, from, to string) ([]zepp.SportLoad, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.SportLoad(ctx, from, to)
+}
+
+func (s *Server) VO2Max(ctx context.Context, from, to string) ([]map[string]any, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.VO2Max(ctx, from, to)
 }
 
 func (s *Server) Setup(ctx context.Context, in SetupInput) (config.Profile, error) {

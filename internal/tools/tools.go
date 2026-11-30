@@ -103,11 +103,67 @@ func registerHealth(s *api.Server) {
 		if strings.TrimSpace(in.TrackID) == "" {
 			return api.ErrorResult("track_required", "track_id is required", "Use list_workouts to get a track id.")
 		}
-		detail, err := s.WorkoutDetail(ctx, in.TrackID)
+		detail, err := s.WorkoutDetail(ctx, in.TrackID, strings.TrimSpace(in.Source))
 		if err != nil {
 			return api.ErrorResult("detail_failed", err.Error(), "Check that the workout belongs to this account.")
 		}
 		return api.ToolResult(detail)
+	})
+
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_stress", Description: "Read-only. Daily stress from HRV with avg/max/min, zone percentages and 5-minute readings.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in deepInput) (*mcp.CallToolResult, any, error) {
+		from, to, err := parseWindow(in.Since, in.Until, 30, time.Now())
+		if err != nil {
+			return api.ErrorResult("invalid_time", err.Error(), "Pass RFC3339 timestamps or dates.")
+		}
+		rows, err := s.Stress(ctx, from, to)
+		if err != nil {
+			return api.ErrorResult("stress_failed", err.Error(), "Stress needs HRV data and a valid apptoken.")
+		}
+		total := len(rows)
+		rows = page(rows, in.Limit, in.Offset, 500)
+		return api.ToolResult(map[string]any{"since": from, "until": to, "stress": rows, "count": len(rows), "total": total})
+	})
+
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_training_load", Description: "Read-only. Zepp exertion: exercise score, target, completion, recovery and ATL/CTL/TSB.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in deepInput) (*mcp.CallToolResult, any, error) {
+		from, to, err := parseWindow(in.Since, in.Until, 90, time.Now())
+		if err != nil {
+			return api.ErrorResult("invalid_time", err.Error(), "Pass RFC3339 timestamps or dates.")
+		}
+		rows, err := s.TrainingLoad(ctx, from, to)
+		if err != nil {
+			return api.ErrorResult("training_load_failed", err.Error(), "Training load may be unavailable for this device.")
+		}
+		total := len(rows)
+		rows = page(rows, in.Limit, in.Offset, 500)
+		return api.ToolResult(map[string]any{"since": from, "until": to, "training_load": rows, "count": len(rows), "total": total})
+	})
+
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_sport_load", Description: "Read-only. Daily and weekly Zepp training load with the optimal range and overreaching flag.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in deepInput) (*mcp.CallToolResult, any, error) {
+		from, to, err := parseWindow(in.Since, in.Until, 90, time.Now())
+		if err != nil {
+			return api.ErrorResult("invalid_time", err.Error(), "Pass RFC3339 timestamps or dates.")
+		}
+		rows, err := s.SportLoad(ctx, from, to)
+		if err != nil {
+			return api.ErrorResult("sport_load_failed", err.Error(), "Sport load may be unavailable for this device.")
+		}
+		total := len(rows)
+		rows = page(rows, in.Limit, in.Offset, 500)
+		return api.ToolResult(map[string]any{"since": from, "until": to, "sport_load": rows, "count": len(rows), "total": total})
+	})
+
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_vo2_max", Description: "Read-only. Zepp VO2 max estimates from qualifying outdoor workouts.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in deepInput) (*mcp.CallToolResult, any, error) {
+		from, to, err := parseWindow(in.Since, in.Until, 365, time.Now())
+		if err != nil {
+			return api.ErrorResult("invalid_time", err.Error(), "Pass RFC3339 timestamps or dates.")
+		}
+		rows, err := s.VO2Max(ctx, from, to)
+		if err != nil {
+			return api.ErrorResult("vo2max_failed", err.Error(), "VO2 max needs qualifying outdoor workouts.")
+		}
+		total := len(rows)
+		rows = page(rows, in.Limit, in.Offset, 500)
+		return api.ToolResult(map[string]any{"since": from, "until": to, "vo2_max": rows, "count": len(rows), "total": total})
 	})
 
 	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_body_measurements", Description: "Read-only. Weight and body-composition records from Zepp scale data.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in windowInput) (*mcp.CallToolResult, any, error) {
@@ -265,6 +321,13 @@ type workoutInput struct {
 
 type detailInput struct {
 	TrackID string `json:"track_id"`
+	Source  string `json:"source,omitempty"`
+}
+
+type deepInput struct {
+	windowInput
+	Limit  int `json:"limit,omitempty"`
+	Offset int `json:"offset,omitempty"`
 }
 
 type trendInput struct {

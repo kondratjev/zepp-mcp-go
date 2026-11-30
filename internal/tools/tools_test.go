@@ -18,6 +18,7 @@ import (
 var allToolNames = []string{
 	"check_auth_status", "setup_credentials", "get_profile", "get_daily_summary",
 	"get_sleep", "get_heart_rate", "list_workouts", "get_workout_detail",
+	"get_stress", "get_training_load", "get_sport_load", "get_vo2_max",
 	"get_body_measurements", "get_trend", "compare_periods", "get_raw_collection",
 	"refresh_sync", "export_data",
 }
@@ -90,6 +91,10 @@ func TestToolsListAndReads(t *testing.T) {
 	if export["content"] == "" {
 		t.Fatalf("export = %v", export)
 	}
+	stress := callJSON(t, cs, "get_stress", map[string]any{})
+	if stress["count"].(float64) != 1 {
+		t.Fatalf("stress = %v", stress)
+	}
 }
 
 func callJSON(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) map[string]any {
@@ -137,6 +142,8 @@ func fakeZepp(t *testing.T) *httptest.Server {
 			writeJSON(w, map[string]any{"data": map[string]any{"summary": []any{}}})
 		case "/users/777/members/-1/weightRecords":
 			writeJSON(w, map[string]any{"items": []any{}})
+		case "/users/777/events":
+			writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": time.Now().UnixMilli(), "avgStress": 40, "maxStress": 70, "minStress": 12}}})
 		default:
 			http.NotFound(w, r)
 		}

@@ -47,6 +47,7 @@ type HeartRate struct {
 
 type Workout struct {
 	ID           string    `json:"id"`
+	Source       string    `json:"source,omitempty"`
 	Type         string    `json:"type"`
 	StartAt      time.Time `json:"start_at"`
 	EndAt        time.Time `json:"end_at,omitempty"`
@@ -55,6 +56,51 @@ type Workout struct {
 	CaloriesKcal float64   `json:"calories_kcal,omitempty"`
 	AvgHR        int       `json:"avg_heart_rate_bpm,omitempty"`
 	MaxHR        int       `json:"max_heart_rate_bpm,omitempty"`
+}
+
+type StressReading struct {
+	Timestamp time.Time `json:"timestamp"`
+	Date      string    `json:"date"`
+	Value     int       `json:"value"`
+}
+
+type Stress struct {
+	Timestamp  time.Time       `json:"timestamp,omitempty"`
+	Date       string          `json:"date"`
+	Avg        int             `json:"avg"`
+	Max        int             `json:"max"`
+	Min        int             `json:"min"`
+	RelaxedPct int             `json:"relaxed_pct,omitempty"`
+	NormalPct  int             `json:"normal_pct,omitempty"`
+	MediumPct  int             `json:"medium_pct,omitempty"`
+	HighPct    int             `json:"high_pct,omitempty"`
+	Readings   []StressReading `json:"readings,omitempty"`
+}
+
+type TrainingLoad struct {
+	Timestamp      time.Time `json:"timestamp,omitempty"`
+	Date           string    `json:"date"`
+	ExerciseScore  float64   `json:"exercise_score,omitempty"`
+	TotalScore     float64   `json:"total_score,omitempty"`
+	TargetScore    float64   `json:"target_score,omitempty"`
+	CompletionPct  float64   `json:"completion_pct,omitempty"`
+	RecoveryFactor float64   `json:"recovery_factor,omitempty"`
+	ATL            float64   `json:"atl,omitempty"`
+	CTL            float64   `json:"ctl,omitempty"`
+	TSB            float64   `json:"tsb,omitempty"`
+	HRLower        int       `json:"hr_lower,omitempty"`
+	HRUpper        int       `json:"hr_upper,omitempty"`
+	PlanMinutes    int       `json:"plan_minutes,omitempty"`
+	Intensity      string    `json:"intensity,omitempty"`
+}
+
+type SportLoad struct {
+	Date         string  `json:"date"`
+	DailyLoad    float64 `json:"daily_load"`
+	WeeklyLoad   float64 `json:"weekly_load"`
+	OptimalMin   float64 `json:"optimal_min,omitempty"`
+	OptimalMax   float64 `json:"optimal_max,omitempty"`
+	Overreaching bool    `json:"overreaching,omitempty"`
 }
 
 type Body struct {

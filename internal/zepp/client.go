@@ -268,8 +268,13 @@ func (c *Client) workouts(ctx context.Context) ([]Workout, map[string]any, error
 		if !ok {
 			continue
 		}
+		source := text(m["source"])
+		if source == "" {
+			source = "run.mi.com"
+		}
 		w := Workout{
 			ID:           text(m["trackid"]),
+			Source:       source,
 			Type:         sportTypes[text(m["type"])],
 			DistanceM:    number(m["dis"]),
 			CaloriesKcal: number(m["calorie"]),
@@ -300,13 +305,170 @@ func (c *Client) workouts(ctx context.Context) ([]Workout, map[string]any, error
 	return items, out, nil
 }
 
-func (c *Client) WorkoutDetail(ctx context.Context, trackID string) (map[string]any, error) {
+func (c *Client) Stress(ctx context.Context, from, to string) ([]Stress, error) {
+	if err := c.ensureUser(ctx); err != nil {
+		return nil, err
+	}
+	fromMS, toMS, err := c.dayRange(from, to)
+	if err != nil {
+		return nil, err
+	}
+	u := strings.TrimRight(c.creds.APIBase, "/") + "/users/" + url.PathEscape(c.creds.UserID) + "/events?" + url.Values{
+		"eventType": {"all_day_stress"}, "from": {strconv.FormatInt(fromMS, 10)},
+		"to": {strconv.FormatInt(toMS, 10)}, "limit": {"200"},
+	}.Encode()
+	var out map[string]any
+	if err := c.getJSONWithHeaders(ctx, u, &out, deepHeaders(c.loc)); err != nil {
+		return nil, err
+	}
+	var rows []Stress
+	for _, m := range responseItems(out) {
+		ts := parseTime(m["timestamp"])
+		s := Stress{
+			Timestamp: ts, Date: ts.In(c.loc).Format("2006-01-02"),
+			Avg: integer(m["avgStress"]), Max: integer(m["maxStress"]), Min: integer(m["minStress"]),
+			RelaxedPct: integer(m["relaxProportion"]), NormalPct: integer(m["normalProportion"]),
+			MediumPct: integer(m["mediumProportion"]), HighPct: integer(m["highProportion"]),
+		}
+		if raw, ok := m["data"].(string); ok && strings.HasPrefix(strings.TrimSpace(raw), "[") {
+			var readings []map[string]any
+			if json.Unmarshal([]byte(raw), &readings) == nil {
+				for _, r := range readings {
+					rt := parseTime(r["time"])
+					s.Readings = append(s.Readings, StressReading{Timestamp: rt, Date: rt.In(c.loc).Format("2006-01-02"), Value: integer(r["value"])})
+				}
+			}
+		}
+		if !ts.IsZero() {
+			rows = append(rows, s)
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Timestamp.After(rows[j].Timestamp) })
+	return rows, nil
+}
+
+func (c *Client) TrainingLoad(ctx context.Context, from, to string) ([]TrainingLoad, error) {
+	_, toMS, err := c.dayRange(from, to)
+	if err != nil {
+		return nil, err
+	}
+	u := strings.TrimRight(c.creds.APIBase, "/") + "/v2/users/me/events?" + url.Values{
+		"eventType": {"exertion"}, "subType": {"algo_result"}, "from": {"0"},
+		"to": {strconv.FormatInt(toMS, 10)}, "limit": {"200"},
+	}.Encode()
+	var out map[string]any
+	if err := c.getJSONWithHeaders(ctx, u, &out, deepHeaders(c.loc)); err != nil {
+		return nil, err
+	}
+	var rows []TrainingLoad
+	for _, m := range responseItems(out) {
+		val, _ := m["value"].(map[string]any)
+		plan, _ := val["exercisePlan"].(map[string]any)
+		ts := parseTime(m["timestamp"])
+		rows = append(rows, TrainingLoad{
+			Timestamp: ts, Date: ts.In(c.loc).Format("2006-01-02"),
+			ExerciseScore: number(val["exerciseScore"]), TotalScore: number(val["totalScore"]),
+			TargetScore: number(val["targetScore"]), CompletionPct: number(val["completionPercent"]),
+			RecoveryFactor: number(val["recoveryFactor"]), ATL: number(val["atl"]), CTL: number(val["ctl"]), TSB: number(val["tsb"]),
+			HRLower: integer(plan["heartRateLower"]), HRUpper: integer(plan["heartRateUpper"]),
+			PlanMinutes: integer(plan["duration"]), Intensity: text(plan["intensity"]),
+		})
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Timestamp.After(rows[j].Timestamp) })
+	return rows, nil
+}
+
+func (c *Client) SportLoad(ctx context.Context, from, to string) ([]SportLoad, error) {
+	if err := c.ensureUser(ctx); err != nil {
+		return nil, err
+	}
+	u := strings.TrimRight(c.creds.APIBase, "/") + "/v2/watch/users/" + url.PathEscape(c.creds.UserID) + "/WatchSportStatistics/SPORT_LOAD?" + url.Values{
+		"startDay": {from}, "endDay": {to}, "limit": {"900"}, "isReverse": {"true"},
+	}.Encode()
+	var out map[string]any
+	if err := c.getJSONWithHeaders(ctx, u, &out, deepHeaders(c.loc)); err != nil {
+		return nil, err
+	}
+	var rows []SportLoad
+	for _, m := range responseItems(out) {
+		rows = append(rows, SportLoad{
+			Date: text(m["dayId"]), DailyLoad: number(m["currnetDayTrainLoad"]), WeeklyLoad: number(m["wtlSum"]),
+			OptimalMin: number(m["wtlSumOptimalMin"]), OptimalMax: number(m["wtlSumOptimalMax"]),
+			Overreaching: number(m["wtlSumOverreaching"]) != 0,
+		})
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Date > rows[j].Date })
+	return rows, nil
+}
+
+func (c *Client) VO2Max(ctx context.Context, from, to string) ([]map[string]any, error) {
+	if err := c.ensureUser(ctx); err != nil {
+		return nil, err
+	}
+	u := strings.TrimRight(c.creds.APIBase, "/") + "/v2/watch/users/" + url.PathEscape(c.creds.UserID) + "/WatchSportStatistics/VO2_MAX?" + url.Values{
+		"startDay": {from}, "endDay": {to}, "limit": {"900"}, "isReverse": {"true"},
+	}.Encode()
+	var out map[string]any
+	if err := c.getJSONWithHeaders(ctx, u, &out, deepHeaders(c.loc)); err != nil {
+		return nil, err
+	}
+	return responseItems(out), nil
+}
+
+func (c *Client) ensureUser(ctx context.Context) error {
+	if c.creds.UserID != "" {
+		return nil
+	}
+	_, err := c.Profile(ctx)
+	return err
+}
+
+func (c *Client) dayRange(from, to string) (int64, int64, error) {
+	start, err := time.ParseInLocation("2006-01-02", from, c.loc)
+	if err != nil {
+		return 0, 0, fmt.Errorf("zepp: invalid from date %q", from)
+	}
+	end, err := time.ParseInLocation("2006-01-02", to, c.loc)
+	if err != nil {
+		return 0, 0, fmt.Errorf("zepp: invalid to date %q", to)
+	}
+	return start.UnixMilli(), end.Add(24*time.Hour).UnixMilli() - 1, nil
+}
+
+func deepHeaders(loc *time.Location) map[string]string {
+	return map[string]string{
+		"appplatform": "ios_phone", "appname": "com.huami.midong", "v": "2.0",
+		"timezone": loc.String(), "accept": "*/*",
+	}
+}
+
+func responseItems(out map[string]any) []map[string]any {
+	v, _ := out["items"].([]any)
+	if len(v) == 0 {
+		v, _ = out["data"].([]any)
+	}
+	rows := make([]map[string]any, 0, len(v))
+	for _, raw := range v {
+		if m, ok := raw.(map[string]any); ok {
+			rows = append(rows, m)
+		}
+	}
+	return rows
+}
+
+func (c *Client) WorkoutDetail(ctx context.Context, trackID, source string) (map[string]any, error) {
 	if strings.TrimSpace(trackID) == "" {
 		return nil, errors.New("zepp: track_id is required")
 	}
+	if source == "" {
+		source = "run.mi.com"
+	}
 	params := url.Values{}
 	params.Set("trackid", trackID)
-	params.Set("source", "web")
+	params.Set("source", source)
+	if c.creds.UserID != "" {
+		params.Set("userid", c.creds.UserID)
+	}
 	var out map[string]any
 	u := strings.TrimRight(c.creds.APIBase, "/") + "/v1/sport/run/detail.json?" + params.Encode()
 	if err := c.getJSON(ctx, u, &out); err != nil {
@@ -358,6 +520,10 @@ func (c *Client) body(ctx context.Context) ([]Body, map[string]any, error) {
 }
 
 func (c *Client) getJSON(ctx context.Context, rawURL string, out any) error {
+	return c.getJSONWithHeaders(ctx, rawURL, out, nil)
+}
+
+func (c *Client) getJSONWithHeaders(ctx context.Context, rawURL string, out any, headers map[string]string) error {
 	var last error
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
@@ -372,8 +538,13 @@ func (c *Client) getJSON(ctx context.Context, rawURL string, out any) error {
 			return fmt.Errorf("zepp: build request")
 		}
 		req.Header.Set("apptoken", c.creds.AppToken)
-		req.Header.Set("appPlatform", "web")
-		req.Header.Set("appname", "com.xiaomi.hm.health")
+		if headers == nil {
+			req.Header.Set("appPlatform", "web")
+			req.Header.Set("appname", "com.xiaomi.hm.health")
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
 		req.Header.Set("User-Agent", userAgent)
 		resp, err := c.http.Do(req)
 		if err != nil {

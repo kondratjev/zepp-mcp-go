@@ -67,6 +67,58 @@ func TestSyncParsesBandWorkoutAndBody(t *testing.T) {
 	}
 }
 
+func TestDeepMetrics(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("appplatform") != "ios_phone" {
+			t.Errorf("missing ios header")
+		}
+		switch r.URL.Path {
+		case "/users/777/events":
+			_ = json.NewEncoder(w).Encode(map[string]any{"items": []any{map[string]any{
+				"timestamp": 1756000000000, "avgStress": 40, "maxStress": 70, "minStress": 12,
+				"relaxProportion": 60, "normalProportion": 30, "mediumProportion": 8, "highProportion": 2,
+				"data": `[{"time":1756000000000,"value":40}]`,
+			}}})
+		case "/v2/users/me/events":
+			_ = json.NewEncoder(w).Encode(map[string]any{"items": []any{map[string]any{
+				"timestamp": 1756000000000, "value": map[string]any{
+					"exerciseScore": 80, "totalScore": 120, "targetScore": 100, "completionPercent": 80,
+					"recoveryFactor": 1.2, "atl": 50, "ctl": 60, "tsb": -10,
+					"exercisePlan": map[string]any{"heartRateLower": 120, "heartRateUpper": 150, "duration": 45, "intensity": "moderate"},
+				},
+			}}})
+		case "/v2/watch/users/777/WatchSportStatistics/SPORT_LOAD":
+			_ = json.NewEncoder(w).Encode(map[string]any{"items": []any{map[string]any{
+				"dayId": "2026-11-30", "currnetDayTrainLoad": 85, "wtlSum": 420,
+				"wtlSumOptimalMin": 300, "wtlSumOptimalMax": 600, "wtlSumOverreaching": 1,
+			}}})
+		case "/v2/watch/users/777/WatchSportStatistics/VO2_MAX":
+			_ = json.NewEncoder(w).Encode(map[string]any{"items": []any{map[string]any{"dayId": "2026-11-30", "vo2Max": 48}}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	c := NewClient(Credentials{AppToken: "token-1", APIBase: srv.URL, UserID: "777", Timezone: "UTC"})
+	ctx := context.Background()
+	stress, err := c.Stress(ctx, "2026-11-30", "2026-11-30")
+	if err != nil || len(stress) != 1 || stress[0].Avg != 40 || len(stress[0].Readings) != 1 {
+		t.Fatalf("stress=%+v err=%v", stress, err)
+	}
+	load, err := c.TrainingLoad(ctx, "2026-11-30", "2026-11-30")
+	if err != nil || len(load) != 1 || load[0].ATL != 50 || load[0].PlanMinutes != 45 {
+		t.Fatalf("load=%+v err=%v", load, err)
+	}
+	sport, err := c.SportLoad(ctx, "2026-11-30", "2026-11-30")
+	if err != nil || len(sport) != 1 || sport[0].WeeklyLoad != 420 || !sport[0].Overreaching {
+		t.Fatalf("sport=%+v err=%v", sport, err)
+	}
+	vo2, err := c.VO2Max(ctx, "2026-11-30", "2026-11-30")
+	if err != nil || len(vo2) != 1 {
+		t.Fatalf("vo2=%+v err=%v", vo2, err)
+	}
+}
+
 func TestSyncParsesKeyValueSummary(t *testing.T) {
 	m := parseKeyValues("stp={ttl=100 dis=200 cal=30} slp={rhr=50 dp=10}")
 	stp, _ := m["stp"].(map[string]any)

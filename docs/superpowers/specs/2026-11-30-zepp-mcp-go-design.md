@@ -44,9 +44,11 @@ Band summary `data[].summary` is a dict, base64 JSON, or `k=v` text. Daily keys:
 - Body: timestamp, weight_kg, bmi, fat %, muscle %, water %, bone kg, visceral fat, BMR, metabolic age.
 - Snapshot: profile, dailies, sleeps, heart rates, workouts, body, fetched_at, raw.
 
-## Tools (14)
+## Tools (18)
 
-`check_auth_status`, `setup_credentials`, `get_profile`, `get_daily_summary`, `get_sleep`, `get_heart_rate`, `list_workouts`, `get_workout_detail`, `get_body_measurements`, `get_trend`, `compare_periods`, `get_raw_collection`, `refresh_sync`, `export_data`.
+`check_auth_status`, `setup_credentials`, `get_profile`, `get_daily_summary`, `get_sleep`, `get_heart_rate`, `list_workouts`, `get_workout_detail`, `get_stress`, `get_training_load`, `get_sport_load`, `get_vo2_max`, `get_body_measurements`, `get_trend`, `compare_periods`, `get_raw_collection`, `refresh_sync`, `export_data`.
+
+Stress, training load, sport load and VO2 max come from the Zepp events and WatchSportStatistics endpoints and use iOS app headers.
 
 `get_trend` metrics: steps, distance_m, active_kcal, sleep_minutes, resting_hr, weight_kg, body_fat_pct, muscle_pct.
 
