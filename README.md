@@ -8,6 +8,9 @@
 Read-only MCP server for the unofficial Zepp cloud. It reads daily activity, sleep,
 heart rate, workouts and body composition from an existing `apptoken`.
 
+31 tools, one Go binary, config in `~/.zepp-mcp/config.json`. Built on the official
+[`modelcontextprotocol/go-sdk`](https://github.com/modelcontextprotocol/go-sdk).
+
 > [!IMPORTANT]
 > This is an unofficial client. Zepp can change or block the private API at any time.
 > The apptoken grants access to your account: keep it private. The server never writes
@@ -28,6 +31,23 @@ heart rate, workouts and body composition from an existing `apptoken`.
 - Optional AES-256-GCM encryption for the saved apptoken.
 - Failed upstream calls do not leak the apptoken or request URL.
 
+## 🏆 Why this server
+
+Comparison with typical community Zepp MCP servers, as of November 2026.
+
+| | This server | Common community servers |
+| --- | --- | --- |
+| Tools | 31 | 3–10 |
+| Auth | apptoken only; no password or 2FA | email/password or browser login |
+| Runtime | single Go binary | Python, Node or Cloudflare Worker |
+| Remote use | stdio + stateless HTTP, profiles via `X-MCP-User` | usually stdio only |
+| Analytics | weekly trends, period comparison | raw data only |
+| Export | CSV, JSON and GPX | varies, often JSON only |
+
+Beyond workouts and weight, it exposes recovery and training metrics that most
+community servers skip: readiness, HRV, respiratory rate, Body Charge, sleep-breathing
+ODI, stress, training load, sport load, VO2 max, SpO2 and PAI.
+
 ## 🚀 Quick Start
 
 ### 1. Get the apptoken
@@ -41,12 +61,20 @@ The apptoken usually lasts several weeks. When it expires, copy a fresh one and 
 
 ### 2. Run
 
+Grab a binary from [Releases](https://github.com/kondratjev/zepp-mcp-go/releases),
+or run the published image:
+
+```bash
+docker run -i --rm \
+  -e ZEPP_APPTOKEN=your-apptoken \
+  ghcr.io/kondratjev/zepp-mcp-go:latest
+```
+
+Build from source:
+
 ```bash
 go build -o zepp-mcp ./cmd/zepp-mcp
 ```
-
-Release binaries are on [Releases](https://github.com/kondratjev/zepp-mcp-go/releases).
-Build from source to include changes on `main` before the next tag.
 
 ### 3. Configure your client
 
@@ -189,6 +217,24 @@ docker run --rm -p 8000:8000 \
 ```
 
 The image runs as UID 10001 and defaults to stdio.
+
+## ☁️ Self-hosted server
+
+The repository includes `docker-compose.yml` and `scripts/deploy.sh` for a shared
+[`mcp-edge`](https://github.com/kondratjev/mcp-edge) Caddy proxy:
+
+```bash
+SYNC_ENV=1 VPS_SSH=user@host VPS_DIR=/root/zepp-mcp-go ./scripts/deploy.sh
+```
+
+The server then listens at:
+
+```text
+https://<DOMAIN>/<MCP_SECRET>/zepp/mcp
+```
+
+`DOMAIN` and `MCP_SECRET` live in the edge `.env`, not in this repository. The
+container joins the external `mcp-edge` network and publishes no host ports.
 
 ## 🔒 Security
 
