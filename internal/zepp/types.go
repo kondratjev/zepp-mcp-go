@@ -94,6 +94,42 @@ type TrainingLoad struct {
 	Intensity      string    `json:"intensity,omitempty"`
 }
 
+type SpO2 struct {
+	Timestamp   time.Time `json:"timestamp"`
+	Date        string    `json:"date"`
+	SubType     string    `json:"sub_type,omitempty"`
+	Spo2Pct     int       `json:"spo2_pct,omitempty"`
+	ODI         float64   `json:"odi,omitempty"`
+	ODICount    int       `json:"odi_count,omitempty"`
+	Score       int       `json:"score,omitempty"`
+	DecreasePct float64   `json:"spo2_decrease_pct,omitempty"`
+}
+
+type PAI struct {
+	Timestamp   time.Time `json:"timestamp"`
+	Date        string    `json:"date"`
+	DailyPAI    float64   `json:"daily_pai"`
+	TotalPAI    float64   `json:"total_pai"`
+	LowPAI      float64   `json:"low_zone_pai"`
+	MediumPAI   float64   `json:"medium_zone_pai"`
+	HighPAI     float64   `json:"high_zone_pai"`
+	LowMinutes  int       `json:"low_zone_minutes"`
+	MedMinutes  int       `json:"medium_zone_minutes"`
+	HighMinutes int       `json:"high_zone_minutes"`
+	MaxHR       int       `json:"max_heart_rate"`
+	RestHR      int       `json:"resting_heart_rate"`
+	Activities  int       `json:"scorable_activities"`
+}
+
+type SkinTemperature struct {
+	Timestamp time.Time `json:"timestamp"`
+	Date      string    `json:"date"`
+	DeltaC    *float64  `json:"delta_c,omitempty"`
+	Score     *int      `json:"score,omitempty"`
+	Baseline  *int      `json:"baseline,omitempty"`
+	DeviceID  string    `json:"device_id,omitempty"`
+}
+
 type SportLoad struct {
 	Date         string  `json:"date"`
 	DailyLoad    float64 `json:"daily_load"`

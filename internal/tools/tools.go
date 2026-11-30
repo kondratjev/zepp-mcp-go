@@ -166,6 +166,65 @@ func registerHealth(s *api.Server) {
 		return api.ToolResult(map[string]any{"since": from, "until": to, "vo2_max": rows, "count": len(rows), "total": total})
 	})
 
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_spo2", Description: "Read-only. Blood oxygen: manual SpO2 readings, overnight ODI and sleep-apnea desaturation events.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in deepInput) (*mcp.CallToolResult, any, error) {
+		from, to, err := parseWindow(in.Since, in.Until, 14, time.Now())
+		if err != nil {
+			return api.ErrorResult("invalid_time", err.Error(), "Pass RFC3339 timestamps or dates.")
+		}
+		rows, err := s.SpO2(ctx, from, to)
+		if err != nil {
+			return api.ErrorResult("spo2_failed", err.Error(), "SpO2 needs a device with a pulse oximeter.")
+		}
+		total := len(rows)
+		rows = page(rows, in.Limit, in.Offset, 1000)
+		return api.ToolResult(map[string]any{"since": from, "until": to, "spo2": rows, "count": len(rows), "total": total})
+	})
+
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_pai", Description: "Read-only. PAI daily score, rolling total, zone scores/minutes and PAI heart rates.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in deepInput) (*mcp.CallToolResult, any, error) {
+		from, to, err := parseWindow(in.Since, in.Until, 30, time.Now())
+		if err != nil {
+			return api.ErrorResult("invalid_time", err.Error(), "Pass RFC3339 timestamps or dates.")
+		}
+		rows, err := s.PAI(ctx, from, to)
+		if err != nil {
+			return api.ErrorResult("pai_failed", err.Error(), "PAI may be unavailable for this account or device.")
+		}
+		total := len(rows)
+		rows = page(rows, in.Limit, in.Offset, 1000)
+		return api.ToolResult(map[string]any{"since": from, "until": to, "pai": rows, "count": len(rows), "total": total})
+	})
+
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_skin_temperature", Description: "Read-only. Overnight skin-temperature deviation from the personal baseline, score and baseline.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in deepInput) (*mcp.CallToolResult, any, error) {
+		from, to, err := parseWindow(in.Since, in.Until, 14, time.Now())
+		if err != nil {
+			return api.ErrorResult("invalid_time", err.Error(), "Pass RFC3339 timestamps or dates.")
+		}
+		rows, err := s.SkinTemperature(ctx, from, to)
+		if err != nil {
+			return api.ErrorResult("temperature_failed", err.Error(), "Skin temperature needs overnight readiness data.")
+		}
+		total := len(rows)
+		rows = page(rows, in.Limit, in.Offset, 1000)
+		return api.ToolResult(map[string]any{"since": from, "until": to, "temperature": rows, "count": len(rows), "total": total, "note": "delta_c is a calibrated deviation from the personal baseline, not absolute body temperature."})
+	})
+
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_health_events", Description: "Read-only. Generic Zepp event stream for respiratory rate, HRV, body battery and other event types.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in eventInput) (*mcp.CallToolResult, any, error) {
+		if strings.TrimSpace(in.EventType) == "" {
+			return api.ErrorResult("event_required", "event_type is required", "For example RespiratoryRate with sub_type real_data.")
+		}
+		from, to, err := parseWindow(in.Since, in.Until, 7, time.Now())
+		if err != nil {
+			return api.ErrorResult("invalid_time", err.Error(), "Pass RFC3339 timestamps or dates.")
+		}
+		rows, err := s.HealthEvents(ctx, strings.TrimSpace(in.EventType), strings.TrimSpace(in.SubType), from, to, in.Version, in.Limit)
+		if err != nil {
+			return api.ErrorResult("events_failed", err.Error(), "Check event_type/sub_type and whether the device records them.")
+		}
+		total := len(rows)
+		rows = page(rows, in.Limit, in.Offset, 1000)
+		return api.ToolResult(map[string]any{"event_type": in.EventType, "sub_type": in.SubType, "since": from, "until": to, "items": rows, "count": len(rows), "total": total})
+	})
+
 	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_body_measurements", Description: "Read-only. Weight and body-composition records from Zepp scale data.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in windowInput) (*mcp.CallToolResult, any, error) {
 		snap, from, to, err := loadWindow(ctx, s, in.Since, in.Until, 365)
 		if err != nil {
@@ -328,6 +387,15 @@ type deepInput struct {
 	windowInput
 	Limit  int `json:"limit,omitempty"`
 	Offset int `json:"offset,omitempty"`
+}
+
+type eventInput struct {
+	windowInput
+	EventType string `json:"event_type"`
+	SubType   string `json:"sub_type,omitempty"`
+	Version   string `json:"version,omitempty"`
+	Limit     int    `json:"limit,omitempty"`
+	Offset    int    `json:"offset,omitempty"`
 }
 
 type trendInput struct {

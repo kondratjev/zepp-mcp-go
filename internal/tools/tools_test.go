@@ -19,6 +19,7 @@ var allToolNames = []string{
 	"check_auth_status", "setup_credentials", "get_profile", "get_daily_summary",
 	"get_sleep", "get_heart_rate", "list_workouts", "get_workout_detail",
 	"get_stress", "get_training_load", "get_sport_load", "get_vo2_max",
+	"get_spo2", "get_pai", "get_skin_temperature", "get_health_events",
 	"get_body_measurements", "get_trend", "compare_periods", "get_raw_collection",
 	"refresh_sync", "export_data",
 }
@@ -95,6 +96,18 @@ func TestToolsListAndReads(t *testing.T) {
 	if stress["count"].(float64) != 1 {
 		t.Fatalf("stress = %v", stress)
 	}
+	if spo2 := callJSON(t, cs, "get_spo2", map[string]any{}); spo2["count"].(float64) != 1 {
+		t.Fatalf("spo2 = %v", spo2)
+	}
+	if pai := callJSON(t, cs, "get_pai", map[string]any{}); pai["count"].(float64) != 1 {
+		t.Fatalf("pai = %v", pai)
+	}
+	if temp := callJSON(t, cs, "get_skin_temperature", map[string]any{}); temp["count"].(float64) != 1 {
+		t.Fatalf("temperature = %v", temp)
+	}
+	if events := callJSON(t, cs, "get_health_events", map[string]any{"event_type": "RespiratoryRate", "sub_type": "real_data"}); events["count"].(float64) != 1 {
+		t.Fatalf("events = %v", events)
+	}
 }
 
 func callJSON(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) map[string]any {
@@ -143,7 +156,20 @@ func fakeZepp(t *testing.T) *httptest.Server {
 		case "/users/777/members/-1/weightRecords":
 			writeJSON(w, map[string]any{"items": []any{}})
 		case "/users/777/events":
-			writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": time.Now().UnixMilli(), "avgStress": 40, "maxStress": 70, "minStress": 12}}})
+			switch r.URL.Query().Get("eventType") {
+			case "PaiHealthInfo":
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": time.Now().UnixMilli(), "date": today, "dailyPai": "30", "totalPai": "80"}}})
+			case "blood_oxygen":
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": time.Now().UnixMilli(), "subType": "click", "extra": `{"spo2":96}`}}})
+			default:
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": time.Now().UnixMilli(), "avgStress": 40, "maxStress": 70, "minStress": 12}}})
+			}
+		case "/v2/users/me/events":
+			if r.URL.Query().Get("eventType") == "readiness" {
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": time.Now().UnixMilli(), "value": map[string]any{"skinTempCalibrated": 26, "skinTempScore": 80, "skinTempBaseLine": 0}}}})
+			} else {
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": time.Now().UnixMilli(), "value": map[string]any{"respiratoryRate": 14}}}})
+			}
 		default:
 			http.NotFound(w, r)
 		}

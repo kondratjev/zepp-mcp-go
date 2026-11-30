@@ -210,6 +210,38 @@ func (s *Server) SportLoad(ctx context.Context, from, to string) ([]zepp.SportLo
 	return client.SportLoad(ctx, from, to)
 }
 
+func (s *Server) SpO2(ctx context.Context, from, to string) ([]zepp.SpO2, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.SpO2(ctx, from, to)
+}
+
+func (s *Server) PAI(ctx context.Context, from, to string) ([]zepp.PAI, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.PAI(ctx, from, to)
+}
+
+func (s *Server) SkinTemperature(ctx context.Context, from, to string) ([]zepp.SkinTemperature, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.SkinTemperature(ctx, from, to)
+}
+
+func (s *Server) HealthEvents(ctx context.Context, eventType, subType, from, to, version string, limit int) ([]map[string]any, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.HealthEvents(ctx, eventType, subType, from, to, version, limit)
+}
+
 func (s *Server) VO2Max(ctx context.Context, from, to string) ([]map[string]any, error) {
 	client, err := s.clientFor(ctx)
 	if err != nil {
