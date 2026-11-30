@@ -186,6 +186,35 @@ func (s *Server) WorkoutDetail(ctx context.Context, trackID, source string) (map
 	return client.WorkoutDetail(ctx, trackID, source)
 }
 
+func (s *Server) Devices(ctx context.Context) ([]zepp.Device, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.Devices(ctx)
+}
+
+func (s *Server) WorkoutTrack(ctx context.Context, trackID, source string) (zepp.WorkoutTrack, error) {
+	var start time.Time
+	if snap, err := s.Snapshot(ctx, false); err == nil {
+		for _, w := range snap.Workouts {
+			if w.ID != trackID {
+				continue
+			}
+			if source == "" {
+				source = w.Source
+			}
+			start = w.StartAt
+			break
+		}
+	}
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return zepp.WorkoutTrack{}, err
+	}
+	return client.WorkoutTrack(ctx, trackID, source, start)
+}
+
 func (s *Server) Stress(ctx context.Context, from, to string) ([]zepp.Stress, error) {
 	client, err := s.clientFor(ctx)
 	if err != nil {

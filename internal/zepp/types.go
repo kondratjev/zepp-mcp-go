@@ -46,16 +46,56 @@ type HeartRate struct {
 }
 
 type Workout struct {
-	ID           string    `json:"id"`
-	Source       string    `json:"source,omitempty"`
-	Type         string    `json:"type"`
-	StartAt      time.Time `json:"start_at"`
-	EndAt        time.Time `json:"end_at,omitempty"`
-	DurationMin  int       `json:"duration_minutes"`
-	DistanceM    float64   `json:"distance_m,omitempty"`
-	CaloriesKcal float64   `json:"calories_kcal,omitempty"`
-	AvgHR        int       `json:"avg_heart_rate_bpm,omitempty"`
-	MaxHR        int       `json:"max_heart_rate_bpm,omitempty"`
+	ID               string    `json:"id"`
+	Source           string    `json:"source,omitempty"`
+	Type             string    `json:"type"`
+	StartAt          time.Time `json:"start_at"`
+	EndAt            time.Time `json:"end_at,omitempty"`
+	DurationMin      int       `json:"duration_minutes"`
+	DistanceM        float64   `json:"distance_m,omitempty"`
+	CaloriesKcal     float64   `json:"calories_kcal,omitempty"`
+	AvgHR            int       `json:"avg_heart_rate_bpm,omitempty"`
+	MaxHR            int       `json:"max_heart_rate_bpm,omitempty"`
+	AvgPaceSecPerKm  float64   `json:"avg_pace_sec_per_km,omitempty"`
+	AvgCadence       float64   `json:"avg_cadence,omitempty"`
+	MaxCadence       float64   `json:"max_cadence,omitempty"`
+	TotalSteps       int64     `json:"total_steps,omitempty"`
+	AltitudeAscendM  float64   `json:"altitude_ascend_m,omitempty"`
+	AltitudeDescendM float64   `json:"altitude_descend_m,omitempty"`
+	AvgStrideM       float64   `json:"avg_stride_m,omitempty"`
+	ForefootPct      float64   `json:"forefoot_pct,omitempty"`
+	AvgPowerW        float64   `json:"avg_power_w,omitempty"`
+}
+
+type Device struct {
+	MAC        string    `json:"mac,omitempty"`
+	Name       string    `json:"name,omitempty"`
+	Model      string    `json:"model,omitempty"`
+	Serial     string    `json:"serial,omitempty"`
+	Firmware   string    `json:"firmware,omitempty"`
+	Hardware   string    `json:"hardware,omitempty"`
+	Active     bool      `json:"active"`
+	LastSyncAt time.Time `json:"last_sync_at,omitempty"`
+}
+
+type TrackPoint struct {
+	ElapsedSeconds int       `json:"elapsed_seconds"`
+	Timestamp      time.Time `json:"timestamp"`
+	Latitude       float64   `json:"latitude,omitempty"`
+	Longitude      float64   `json:"longitude,omitempty"`
+	AltitudeM      float64   `json:"altitude_m,omitempty"`
+	HeartRate      int       `json:"heart_rate_bpm,omitempty"`
+	Cadence        int       `json:"cadence,omitempty"`
+	PowerW         float64   `json:"power_w,omitempty"`
+}
+
+type WorkoutTrack struct {
+	TrackID  string       `json:"track_id"`
+	Source   string       `json:"source,omitempty"`
+	StartAt  time.Time    `json:"start_at"`
+	HasGPS   bool         `json:"has_gps"`
+	Points   []TrackPoint `json:"points"`
+	Distance float64      `json:"distance_m,omitempty"`
 }
 
 type StressReading struct {

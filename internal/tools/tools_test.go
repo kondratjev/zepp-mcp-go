@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 var allToolNames = []string{
 	"check_auth_status", "setup_credentials", "get_profile", "get_daily_summary",
 	"get_sleep", "get_heart_rate", "list_workouts", "get_workout_detail",
+	"list_devices", "get_workout_track", "export_workout_gpx",
 	"get_stress", "get_training_load", "get_sport_load", "get_vo2_max",
 	"get_spo2", "get_pai", "get_skin_temperature", "get_health_events",
 	"get_body_measurements", "get_trend", "compare_periods", "get_raw_collection",
@@ -108,6 +110,19 @@ func TestToolsListAndReads(t *testing.T) {
 	if events := callJSON(t, cs, "get_health_events", map[string]any{"event_type": "RespiratoryRate", "sub_type": "real_data"}); events["count"].(float64) != 1 {
 		t.Fatalf("events = %v", events)
 	}
+	devices := callJSON(t, cs, "list_devices", map[string]any{})
+	deviceJSON, _ := json.Marshal(devices)
+	if devices["count"].(float64) != 1 || strings.Contains(string(deviceJSON), "auth_key") {
+		t.Fatalf("devices = %s", deviceJSON)
+	}
+	track := callJSON(t, cs, "get_workout_track", map[string]any{"track_id": "1756000000"})
+	if track["has_gps"] != true || track["count"].(float64) != 3 {
+		t.Fatalf("track = %v", track)
+	}
+	gpx := callJSON(t, cs, "export_workout_gpx", map[string]any{"track_id": "1756000000"})
+	if !strings.Contains(gpx["content"].(string), "<trkpt") {
+		t.Fatalf("gpx = %v", gpx)
+	}
 }
 
 func callJSON(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) map[string]any {
@@ -155,6 +170,13 @@ func fakeZepp(t *testing.T) *httptest.Server {
 			writeJSON(w, map[string]any{"data": map[string]any{"summary": []any{}}})
 		case "/users/777/members/-1/weightRecords":
 			writeJSON(w, map[string]any{"items": []any{}})
+		case "/users/777/devices":
+			writeJSON(w, map[string]any{"items": []any{map[string]any{"macAddress": "AA:BB", "deviceName": "Amazfit", "model": "GTR", "activeStatus": true, "additionalInfo": `{"sn":"SN1","productVersion":"1.2","auth_key":"secret"}`}}})
+		case "/v1/sport/run/detail.json":
+			writeJSON(w, map[string]any{"data": map[string]any{
+				"time": "0;10;10", "longitude_latitude": "0,0;100,100;100,100", "altitude": "0;100000;100000",
+				"heart_rate": "0,100;10,5", "gait": "0,1.1,170;10,0,2", "power": "0,200;10,10",
+			}})
 		case "/users/777/events":
 			switch r.URL.Query().Get("eventType") {
 			case "PaiHealthInfo":

@@ -40,13 +40,15 @@ Band summary `data[].summary` is a dict, base64 JSON, or `k=v` text. Daily keys:
 - Daily: date, steps, distance_m, active_kcal.
 - Sleep: start/end, duration, deep/light/rem/awake minutes, score, resting HR.
 - HeartRate: timestamp, bpm, sample_type (`resting`/`passive`).
-- Workout: id, type, start/end, duration, distance, calories, avg/max HR.
+- Workout: id, source, type, start/end, duration, distance, calories, avg/max HR, pace, cadence, steps, ascent/descent, stride, forefoot ratio and power.
+- Device: MAC, name, model, serial, firmware, hardware, active state and last sync.
+- WorkoutTrack: decimated GPS point list with timestamp, altitude, heart rate, cadence and power; GPX export uses the full track.
 - Body: timestamp, weight_kg, bmi, fat %, muscle %, water %, bone kg, visceral fat, BMR, metabolic age.
 - Snapshot: profile, dailies, sleeps, heart rates, workouts, body, fetched_at, raw.
 
-## Tools (22)
+## Tools (25)
 
-`check_auth_status`, `setup_credentials`, `get_profile`, `get_daily_summary`, `get_sleep`, `get_heart_rate`, `list_workouts`, `get_workout_detail`, `get_stress`, `get_training_load`, `get_sport_load`, `get_vo2_max`, `get_spo2`, `get_pai`, `get_skin_temperature`, `get_health_events`, `get_body_measurements`, `get_trend`, `compare_periods`, `get_raw_collection`, `refresh_sync`, `export_data`.
+`check_auth_status`, `setup_credentials`, `get_profile`, `get_daily_summary`, `get_sleep`, `get_heart_rate`, `list_workouts`, `get_workout_detail`, `list_devices`, `get_workout_track`, `export_workout_gpx`, `get_stress`, `get_training_load`, `get_sport_load`, `get_vo2_max`, `get_spo2`, `get_pai`, `get_skin_temperature`, `get_health_events`, `get_body_measurements`, `get_trend`, `compare_periods`, `get_raw_collection`, `refresh_sync`, `export_data`.
 
 Stress, training load, sport load and VO2 max come from the Zepp events and WatchSportStatistics endpoints and use iOS app headers.
 

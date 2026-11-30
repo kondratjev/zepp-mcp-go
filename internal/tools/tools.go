@@ -110,6 +110,48 @@ func registerHealth(s *api.Server) {
 		return api.ToolResult(detail)
 	})
 
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "list_devices", Description: "Read-only. Bound Zepp devices with model, firmware, serial and active state. Device auth keys are never returned.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, any, error) {
+		rows, err := s.Devices(ctx)
+		if err != nil {
+			return api.ErrorResult("devices_failed", err.Error(), "The apptoken may be expired; run setup_credentials with a fresh token.")
+		}
+		return api.ToolResult(map[string]any{"devices": rows, "count": len(rows)})
+	})
+
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_workout_track", Description: "Read-only. Decoded GPS, altitude, heart-rate, cadence and power points for one workout.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in trackInput) (*mcp.CallToolResult, any, error) {
+		trackID := strings.TrimSpace(in.TrackID)
+		if trackID == "" {
+			return api.ErrorResult("track_required", "track_id is required", "Use list_workouts to get a track id.")
+		}
+		track, err := s.WorkoutTrack(ctx, trackID, strings.TrimSpace(in.Source))
+		if err != nil {
+			return api.ErrorResult("track_failed", err.Error(), "Check that the workout belongs to this account.")
+		}
+		total := len(track.Points)
+		limit := in.Limit
+		if limit <= 0 {
+			limit = 10000
+		}
+		track.Points = page(track.Points, limit, in.Offset, 10000)
+		return api.ToolResult(map[string]any{"track_id": track.TrackID, "source": track.Source, "start_at": track.StartAt, "has_gps": track.HasGPS, "distance_m": track.Distance, "points": track.Points, "count": len(track.Points), "total": total})
+	})
+
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "export_workout_gpx", Description: "Read-only. Export one workout with a GPS track as GPX 1.1 text.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in trackInput) (*mcp.CallToolResult, any, error) {
+		trackID := strings.TrimSpace(in.TrackID)
+		if trackID == "" {
+			return api.ErrorResult("track_required", "track_id is required", "Use list_workouts to get a track id.")
+		}
+		track, err := s.WorkoutTrack(ctx, trackID, strings.TrimSpace(in.Source))
+		if err != nil {
+			return api.ErrorResult("track_failed", err.Error(), "Check that the workout belongs to this account.")
+		}
+		content, err := track.GPX()
+		if err != nil {
+			return api.ErrorResult("gpx_unavailable", err.Error(), "Indoor workouts usually have no GPS track.")
+		}
+		return api.ToolResult(map[string]any{"track_id": track.TrackID, "format": "gpx", "point_count": len(track.Points), "content": content})
+	})
+
 	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_stress", Description: "Read-only. Daily stress from HRV with avg/max/min, zone percentages and 5-minute readings.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in deepInput) (*mcp.CallToolResult, any, error) {
 		from, to, err := parseWindow(in.Since, in.Until, 30, time.Now())
 		if err != nil {
@@ -381,6 +423,13 @@ type workoutInput struct {
 type detailInput struct {
 	TrackID string `json:"track_id"`
 	Source  string `json:"source,omitempty"`
+}
+
+type trackInput struct {
+	TrackID string `json:"track_id"`
+	Source  string `json:"source,omitempty"`
+	Limit   int    `json:"limit,omitempty"`
+	Offset  int    `json:"offset,omitempty"`
 }
 
 type deepInput struct {

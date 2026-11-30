@@ -1,17 +1,33 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.kondratjev/zepp-mcp-go",
-  "description": "Read-only Zepp MCP server: activity, sleep, heart rate, stress, training load and body composition.",
+  "description": "Read-only Zepp MCP server: activity, sleep, HR, stress, training load, GPS and body composition.",
   "version": "0.1.0",
   "packages": [
     {
       "registryType": "oci",
       "identifier": "ghcr.io/kondratjev/zepp-mcp-go:0.1.0",
-      "transport": { "type": "stdio" },
+      "transport": {
+        "type": "stdio"
+      },
       "environmentVariables": [
-        { "name": "ZEPP_APPTOKEN", "description": "Zepp apptoken cookie", "isRequired": true, "isSecret": true },
-        { "name": "ZEPP_REGION", "description": "global, eu or us", "isRequired": false },
-        { "name": "ZEPP_CONFIG_KEY", "description": "AES-256-GCM key for saved secrets", "isRequired": false, "isSecret": true }
+        {
+          "name": "ZEPP_APPTOKEN",
+          "description": "Zepp apptoken cookie",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "ZEPP_REGION",
+          "description": "global, eu or us",
+          "isRequired": false
+        },
+        {
+          "name": "ZEPP_CONFIG_KEY",
+          "description": "AES-256-GCM key for saved secrets",
+          "isRequired": false,
+          "isSecret": true
+        }
       ]
     }
   ]

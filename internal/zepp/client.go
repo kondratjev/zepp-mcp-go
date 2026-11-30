@@ -273,16 +273,28 @@ func (c *Client) workouts(ctx context.Context) ([]Workout, map[string]any, error
 			source = "run.mi.com"
 		}
 		w := Workout{
-			ID:           text(m["trackid"]),
-			Source:       source,
-			Type:         sportTypes[text(m["type"])],
-			DistanceM:    number(m["dis"]),
-			CaloriesKcal: number(m["calorie"]),
-			AvgHR:        integer(m["avg_heart_rate"]),
-			MaxHR:        integer(m["max_heart_rate"]),
+			ID:               text(m["trackid"]),
+			Source:           source,
+			Type:             sportTypes[text(m["type"])],
+			DistanceM:        number(m["dis"]),
+			CaloriesKcal:     number(m["calorie"]),
+			AvgHR:            integer(m["avg_heart_rate"]),
+			MaxHR:            integer(m["max_heart_rate"]),
+			AvgPaceSecPerKm:  number(m["avg_pace"]),
+			AvgCadence:       number(m["avg_cadence"]),
+			MaxCadence:       number(m["max_cadence"]),
+			TotalSteps:       int64(integer(m["total_step"])),
+			AltitudeAscendM:  number(m["altitude_ascend"]),
+			AltitudeDescendM: number(m["altitude_descend"]),
+			AvgStrideM:       number(m["avg_stride_length"]),
+			ForefootPct:      number(m["forefoot_ratio"]),
+			AvgPowerW:        number(m["avg_power"]),
 		}
 		if w.Type == "" {
 			w.Type = text(m["type"])
+		}
+		if w.AvgCadence == 0 {
+			w.AvgCadence = number(m["avg_frequency"])
 		}
 		start := parseTime(m["start_time"])
 		end := parseTime(m["end_time"])
