@@ -3,7 +3,7 @@
 [![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![MCP 2025-06-18](https://img.shields.io/badge/MCP-2025--06--18-6E56CF)](https://modelcontextprotocol.io)
 [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Tools](https://img.shields.io/badge/tools-25-blue)](#-tools)
+[![Tools](https://img.shields.io/badge/tools-31-blue)](#-tools)
 
 Read-only MCP server for the unofficial Zepp cloud. It reads daily activity, sleep,
 heart rate, workouts and body composition from an existing `apptoken`.
@@ -18,7 +18,8 @@ heart rate, workouts and body composition from an existing `apptoken`.
 - Steps, distance and active calories with daily and weekly aggregates.
 - Sleep stages, duration, score and resting heart rate.
 - Minute-level passive heart rate for the last seven days.
-- Workout history and raw workout details (GPS, heart-rate and pace series when present).
+- Workout history and raw workout details (GPS, heart-rate and pace series when present), plus aerobic/anaerobic training effect, exercise load, RPE, VO2 max and SpO2 range.
+- Readiness, HRV, respiratory rate, Body Charge and sleep-breathing (ODI) recovery metrics.
 - Weight, BMI, body fat, muscle, water, bone mass, visceral fat and metabolic age.
 - Weekly trends and period comparison across eleven metrics.
 - Multiple config profiles over one HTTP endpoint via `X-MCP-User`.
@@ -91,7 +92,13 @@ when you prefer to save the token through MCP instead of the environment.
 | `get_training_load` | Exercise score, recovery and ATL/CTL/TSB training load. |
 | `get_sport_load` | Daily and weekly training load with the optimal range. |
 | `get_vo2_max` | VO2 max estimates from qualifying outdoor workouts. |
-| `get_spo2` | Manual SpO2, overnight ODI and sleep-apnea desaturation events. |
+| `get_readiness` | Readiness score with HRV, resting-HR, skin-temperature, breathing, physical and mental components. |
+| `get_hrv` | Daily RMSSD/SDNN ranges; SDNN unit is marked unverified. |
+| `get_respiratory_rate` | Daily respiratory rate from overnight per-minute samples. |
+| `get_body_charge` | Body Charge min/max/average with mental and physical components. |
+| `get_sleep_breathing` | Overnight ODI, desaturation events, measured minutes and sleep-breathing score. |
+| `get_daily_health` | Steps, active calories, active minutes and distances with Zepp goals and goal-met flags. |
+| `get_spo2` | Manual SpO2 and oxygen-desaturation events from the blood-oxygen stream. |
 | `get_pai` | Daily PAI, rolling total, zone scores/minutes and heart rates. |
 | `get_skin_temperature` | Overnight skin-temperature deviation from the personal baseline. |
 | `get_health_events` | Generic event stream for respiratory rate, HRV, body battery and similar data. |

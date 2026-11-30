@@ -46,25 +46,34 @@ type HeartRate struct {
 }
 
 type Workout struct {
-	ID               string    `json:"id"`
-	Source           string    `json:"source,omitempty"`
-	Type             string    `json:"type"`
-	StartAt          time.Time `json:"start_at"`
-	EndAt            time.Time `json:"end_at,omitempty"`
-	DurationMin      int       `json:"duration_minutes"`
-	DistanceM        float64   `json:"distance_m,omitempty"`
-	CaloriesKcal     float64   `json:"calories_kcal,omitempty"`
-	AvgHR            int       `json:"avg_heart_rate_bpm,omitempty"`
-	MaxHR            int       `json:"max_heart_rate_bpm,omitempty"`
-	AvgPaceSecPerKm  float64   `json:"avg_pace_sec_per_km,omitempty"`
-	AvgCadence       float64   `json:"avg_cadence,omitempty"`
-	MaxCadence       float64   `json:"max_cadence,omitempty"`
-	TotalSteps       int64     `json:"total_steps,omitempty"`
-	AltitudeAscendM  float64   `json:"altitude_ascend_m,omitempty"`
-	AltitudeDescendM float64   `json:"altitude_descend_m,omitempty"`
-	AvgStrideM       float64   `json:"avg_stride_m,omitempty"`
-	ForefootPct      float64   `json:"forefoot_pct,omitempty"`
-	AvgPowerW        float64   `json:"avg_power_w,omitempty"`
+	ID                          string    `json:"id"`
+	Source                      string    `json:"source,omitempty"`
+	Type                        string    `json:"type"`
+	StartAt                     time.Time `json:"start_at"`
+	EndAt                       time.Time `json:"end_at,omitempty"`
+	DurationMin                 int       `json:"duration_minutes"`
+	DistanceM                   float64   `json:"distance_m,omitempty"`
+	CaloriesKcal                float64   `json:"calories_kcal,omitempty"`
+	AvgHR                       int       `json:"avg_heart_rate_bpm,omitempty"`
+	MaxHR                       int       `json:"max_heart_rate_bpm,omitempty"`
+	AvgPaceSecPerKm             float64   `json:"avg_pace_sec_per_km,omitempty"`
+	AvgCadence                  float64   `json:"avg_cadence,omitempty"`
+	MaxCadence                  float64   `json:"max_cadence,omitempty"`
+	TotalSteps                  int64     `json:"total_steps,omitempty"`
+	AltitudeAscendM             float64   `json:"altitude_ascend_m,omitempty"`
+	AltitudeDescendM            float64   `json:"altitude_descend_m,omitempty"`
+	AvgStrideM                  float64   `json:"avg_stride_m,omitempty"`
+	ForefootPct                 float64   `json:"forefoot_pct,omitempty"`
+	AvgPowerW                   float64   `json:"avg_power_w,omitempty"`
+	AerobicTrainingEffect       float64   `json:"aerobic_training_effect,omitempty"`
+	AerobicTrainingEffectBand   string    `json:"aerobic_training_effect_band,omitempty"`
+	AnaerobicTrainingEffect     float64   `json:"anaerobic_training_effect,omitempty"`
+	AnaerobicTrainingEffectBand string    `json:"anaerobic_training_effect_band,omitempty"`
+	ExerciseLoad                float64   `json:"exercise_load,omitempty"`
+	RPE                         float64   `json:"rpe,omitempty"`
+	VO2Max                      float64   `json:"vo2_max,omitempty"`
+	SpO2Min                     int       `json:"spo2_min_pct,omitempty"`
+	SpO2Max                     int       `json:"spo2_max_pct,omitempty"`
 }
 
 type Device struct {

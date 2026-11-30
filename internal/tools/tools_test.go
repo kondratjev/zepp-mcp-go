@@ -21,6 +21,8 @@ var allToolNames = []string{
 	"get_sleep", "get_heart_rate", "list_workouts", "get_workout_detail",
 	"list_devices", "get_workout_track", "export_workout_gpx",
 	"get_stress", "get_training_load", "get_sport_load", "get_vo2_max",
+	"get_readiness", "get_hrv", "get_respiratory_rate", "get_body_charge",
+	"get_sleep_breathing", "get_daily_health",
 	"get_spo2", "get_pai", "get_skin_temperature", "get_health_events",
 	"get_body_measurements", "get_trend", "compare_periods", "get_raw_collection",
 	"refresh_sync", "export_data",
@@ -98,6 +100,31 @@ func TestToolsListAndReads(t *testing.T) {
 	if stress["count"].(float64) != 1 {
 		t.Fatalf("stress = %v", stress)
 	}
+	readiness := callJSON(t, cs, "get_readiness", map[string]any{})
+	if readiness["count"].(float64) != 1 || firstRow(t, readiness, "readiness")["readiness_score"].(float64) != 80 {
+		t.Fatalf("readiness = %v", readiness)
+	}
+	hrv := callJSON(t, cs, "get_hrv", map[string]any{})
+	if hrv["count"].(float64) != 1 || firstRow(t, hrv, "hrv")["rmssd_avg_ms"].(float64) != 42.5 {
+		t.Fatalf("hrv = %v", hrv)
+	}
+	respiratory := callJSON(t, cs, "get_respiratory_rate", map[string]any{})
+	if respiratory["count"].(float64) != 1 || firstRow(t, respiratory, "respiratory_rate")["min_breaths_per_minute"].(float64) != 14 {
+		t.Fatalf("respiratory = %v", respiratory)
+	}
+	charge := callJSON(t, cs, "get_body_charge", map[string]any{})
+	if charge["count"].(float64) != 1 || firstRow(t, charge, "body_charge")["avg"].(float64) != 70 {
+		t.Fatalf("charge = %v", charge)
+	}
+	breathing := callJSON(t, cs, "get_sleep_breathing", map[string]any{})
+	if breathing["count"].(float64) != 1 || firstRow(t, breathing, "nights")["odi_events_per_hour"].(float64) != 12.5 {
+		t.Fatalf("breathing = %v", breathing)
+	}
+	health := callJSON(t, cs, "get_daily_health", map[string]any{})
+	healthRow := firstRow(t, health, "daily_health")
+	if health["count"].(float64) != 1 || healthRow["steps"].(float64) != 8000 || healthRow["calorie_goal_met"] != true {
+		t.Fatalf("health = %v", health)
+	}
 	if spo2 := callJSON(t, cs, "get_spo2", map[string]any{}); spo2["count"].(float64) != 1 {
 		t.Fatalf("spo2 = %v", spo2)
 	}
@@ -123,6 +150,19 @@ func TestToolsListAndReads(t *testing.T) {
 	if !strings.Contains(gpx["content"].(string), "<trkpt") {
 		t.Fatalf("gpx = %v", gpx)
 	}
+}
+
+func firstRow(t *testing.T, payload map[string]any, key string) map[string]any {
+	t.Helper()
+	rows, ok := payload[key].([]any)
+	if !ok || len(rows) == 0 {
+		t.Fatalf("%s is empty: %v", key, payload)
+	}
+	row, ok := rows[0].(map[string]any)
+	if !ok {
+		t.Fatalf("%s row = %T", key, rows[0])
+	}
+	return row
 }
 
 func callJSON(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) map[string]any {
@@ -187,11 +227,38 @@ func fakeZepp(t *testing.T) *httptest.Server {
 				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": time.Now().UnixMilli(), "avgStress": 40, "maxStress": 70, "minStress": 12}}})
 			}
 		case "/v2/users/me/events":
-			if r.URL.Query().Get("eventType") == "readiness" {
-				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": time.Now().UnixMilli(), "value": map[string]any{"skinTempCalibrated": 26, "skinTempScore": 80, "skinTempBaseLine": 0}}}})
-			} else {
-				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": time.Now().UnixMilli(), "value": map[string]any{"respiratoryRate": 14}}}})
+			now := time.Now().UnixMilli()
+			switch r.URL.Query().Get("eventType") {
+			case "readiness":
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": now, "value": map[string]any{
+					"timestamp": now, "rdnsScore": 80, "hrvScore": 77, "rhrScore": 79, "skinTempCalibrated": 26,
+					"skinTempScore": 80, "skinTempBaseLine": 0, "sleepHRV": 42.5, "sleepRHR": 52,
+				}}}})
+			case "HRVRMSSD":
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": now, "value": map[string]any{
+					"startTime": now, "samples": []any{map[string]any{"s": 0, "hrv": 42.5}},
+				}}}})
+			case "hrv_sdnn":
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": now, "value": map[string]any{
+					"startTime": now, "samples": []any{map[string]any{"s": 0, "sdnn": 55}},
+				}}}})
+			case "RespiratoryRate":
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": now, "value": map[string]any{
+					"measurements": base64.StdEncoding.EncodeToString([]byte{14, 15}), "timeZone": []any{map[string]any{"offset": 0}},
+				}}}})
+			case "Charge":
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": now, "value": map[string]any{
+					"startTime": now, "samples": []any{map[string]any{"s": 0, "total": 70, "mental": 65, "physical": 75}},
+				}}}})
+			case "DailyHealth":
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": now, "value": map[string]any{
+					"samples": []any{map[string]any{"dateString": today, "totalSteps": 8000, "stepGoal": 10000, "totalCalories": 350, "calorieGoal": 300, "totalBurningDuration": 40, "burningDurationGoal": 30}},
+				}}}})
+			default:
+				writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": now, "value": map[string]any{"respiratoryRate": 14}}}})
 			}
+		case "/users/777/events/dateString":
+			writeJSON(w, map[string]any{"items": []any{map[string]any{"timestamp": time.Now().UnixMilli(), "odi": 12.5, "odiNum": 10, "cost": 3600, "score": 80, "valid": 1}}})
 		default:
 			http.NotFound(w, r)
 		}

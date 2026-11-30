@@ -289,6 +289,19 @@ func (c *Client) workouts(ctx context.Context) ([]Workout, map[string]any, error
 			AvgStrideM:       number(m["avg_stride_length"]),
 			ForefootPct:      number(m["forefoot_ratio"]),
 			AvgPowerW:        number(m["avg_power"]),
+			ExerciseLoad:     number(m["exercise_load"]),
+			RPE:              number(m["rpe"]),
+			VO2Max:           number(m["VO2_max"]),
+			SpO2Min:          integer(m["spo2_min"]),
+			SpO2Max:          integer(m["spo2_max"]),
+		}
+		if v := number(m["te"]); v != 0 {
+			w.AerobicTrainingEffect = round1(v / 10)
+			w.AerobicTrainingEffectBand = trainingEffectBand(w.AerobicTrainingEffect)
+		}
+		if v := number(m["anaerobic_te"]); v != 0 {
+			w.AnaerobicTrainingEffect = round1(v / 10)
+			w.AnaerobicTrainingEffectBand = trainingEffectBand(w.AnaerobicTrainingEffect)
 		}
 		if w.Type == "" {
 			w.Type = text(m["type"])
@@ -315,6 +328,23 @@ func (c *Client) workouts(ctx context.Context) ([]Workout, map[string]any, error
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].StartAt.After(items[j].StartAt) })
 	return items, out, nil
+}
+
+func trainingEffectBand(v float64) string {
+	switch {
+	case v < 1:
+		return "no effect"
+	case v < 2:
+		return "minor"
+	case v < 3:
+		return "maintaining"
+	case v < 4:
+		return "improving"
+	case v < 5:
+		return "highly improving"
+	default:
+		return "overreaching"
+	}
 }
 
 func (c *Client) Stress(ctx context.Context, from, to string) ([]Stress, error) {

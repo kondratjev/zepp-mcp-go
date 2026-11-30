@@ -263,6 +263,54 @@ func (s *Server) SkinTemperature(ctx context.Context, from, to string) ([]zepp.S
 	return client.SkinTemperature(ctx, from, to)
 }
 
+func (s *Server) Readiness(ctx context.Context, from, to string) ([]zepp.Readiness, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.Readiness(ctx, from, to)
+}
+
+func (s *Server) HRV(ctx context.Context, from, to string) ([]zepp.HRVDay, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.HRV(ctx, from, to)
+}
+
+func (s *Server) RespiratoryRate(ctx context.Context, from, to string) ([]zepp.RespiratoryDay, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.RespiratoryRate(ctx, from, to)
+}
+
+func (s *Server) BodyCharge(ctx context.Context, from, to string) ([]zepp.BodyChargeDay, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.BodyCharge(ctx, from, to)
+}
+
+func (s *Server) SleepBreathing(ctx context.Context, from, to string) ([]zepp.SleepBreathing, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.SleepBreathing(ctx, from, to)
+}
+
+func (s *Server) DailyHealth(ctx context.Context, from, to string) ([]zepp.DailyHealth, error) {
+	client, err := s.clientFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return client.DailyHealth(ctx, from, to)
+}
+
 func (s *Server) HealthEvents(ctx context.Context, eventType, subType, from, to, version string, limit int) ([]map[string]any, error) {
 	client, err := s.clientFor(ctx)
 	if err != nil {
