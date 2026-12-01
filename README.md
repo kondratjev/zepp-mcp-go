@@ -3,14 +3,14 @@
 [![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![MCP 2025-06-18](https://img.shields.io/badge/MCP-2025--06--18-6E56CF)](https://modelcontextprotocol.io)
 [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Tools](https://img.shields.io/badge/tools-31-blue)](#-tools)
+[![Tools](https://img.shields.io/badge/tools-33-blue)](#-tools)
 [![Zepp MCP Server on Glama](https://glama.ai/mcp/servers/kondratjev/zepp-mcp-go/badges/score.svg)](https://glama.ai/mcp/servers/kondratjev/zepp-mcp-go)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/kondratjev/zepp-mcp-go)
 
 Read-only MCP server for the unofficial Zepp cloud. It reads daily activity, sleep,
 heart rate, workouts and body composition from an existing `apptoken`.
 
-31 tools, one Go binary, config in `~/.zepp-mcp/config.json`. Built on the official
+33 tools, one Go binary, config in `~/.zepp-mcp/config.json`. Built on the official
 [`modelcontextprotocol/go-sdk`](https://github.com/modelcontextprotocol/go-sdk).
 
 > [!IMPORTANT]
@@ -24,8 +24,8 @@ heart rate, workouts and body composition from an existing `apptoken`.
 - Sleep stages, duration, score and resting heart rate.
 - Minute-level passive heart rate for the last seven days.
 - Workout history and raw workout details (GPS, heart-rate and pace series when present), plus aerobic/anaerobic training effect, exercise load, RPE, VO2 max and SpO2 range.
-- Readiness, HRV, respiratory rate, Body Charge and sleep-breathing (ODI) recovery metrics.
-- Weight, BMI, body fat, muscle, water, bone mass, visceral fat and metabolic age.
+- Readiness, HRV, respiratory rate, Body Charge and sleep-breathing (ODI) recovery metrics, with weekly recovery trends.
+- Weight, BMI, body fat, muscle, water, bone mass, visceral fat and metabolic age, with derived fat/muscle/water masses and BIA summary.
 - Weekly trends and period comparison across eleven metrics.
 - Multiple config profiles over one HTTP endpoint via `X-MCP-User`.
 - CSV or JSON export.
@@ -39,7 +39,7 @@ Comparison with typical community Zepp MCP servers, as of November 2026.
 
 | | This server | Common community servers |
 | --- | --- | --- |
-| Tools | 31 | 3–10 |
+| Tools | 33 | 3–10 |
 | Auth | apptoken only; no password or 2FA | email/password or browser login |
 | Runtime | single Go binary | Python, Node or Cloudflare Worker |
 | Remote use | stdio + stateless HTTP, profiles via `X-MCP-User` | usually stdio only |
@@ -133,12 +133,14 @@ when you prefer to save the token through MCP instead of the environment.
 | `get_skin_temperature` | Overnight skin-temperature deviation from the personal baseline. |
 | `get_health_events` | Generic event stream for respiratory rate, HRV, body battery and similar data. |
 | `get_body_measurements` | Weight and body-composition records. |
+| `get_body_composition_summary` | Latest, oldest, averages, deltas and derived fat/muscle/water masses. |
 
 ### Analytics and export
 
 | Tool | Purpose |
 | --- | --- |
 | `get_trend` | Weekly trend and slope for steps, distance, calories, sleep, resting heart rate, weight or body composition. |
+| `get_recovery_trend` | Weekly readiness, HRV, respiratory-rate and Body Charge trends. |
 | `compare_periods` | Compare average daily metrics between two date ranges. |
 | `refresh_sync` | Bypass the five-minute cache and download a fresh snapshot. |
 | `get_raw_collection` | Redacted raw payloads for `band`, `heart_rate`, `workouts` or `body`. |
@@ -174,7 +176,7 @@ Environment:
 | `ZEPP_USER_ID` | auto | User id; normally discovered from recent band data. |
 | `ZEPP_REGION` | `global` | `global`, `eu` or `us`. |
 | `ZEPP_HISTORY_DAYS` | `2200` | History window. Requests are batched in 30-day chunks. |
-| `ZEPP_TIMEZONE` | `Local` | IANA timezone for date boundaries. |
+| `ZEPP_TIMEZONE` | `Local` | IANA timezone for date boundaries. Set this in Docker: the container defaults to UTC. |
 | `ZEPP_API_BASE` | region default | Override the activity API (proxy or tests). |
 | `ZEPP_WEIGHT_API` | `https://api-mifit.zepp.com` | Override the weight API. |
 | `ZEPP_CACHE_TTL` | `5m` | Snapshot cache duration. |

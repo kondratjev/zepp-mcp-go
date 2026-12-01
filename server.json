@@ -23,6 +23,11 @@
           "isRequired": false
         },
         {
+          "name": "ZEPP_TIMEZONE",
+          "description": "IANA timezone for date boundaries; Docker defaults to UTC",
+          "isRequired": false
+        },
+        {
           "name": "ZEPP_CONFIG_KEY",
           "description": "AES-256-GCM key for saved secrets",
           "isRequired": false,

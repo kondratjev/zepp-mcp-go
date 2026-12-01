@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -364,6 +365,32 @@ func registerHealth(s *api.Server) {
 		}
 		return api.ToolResult(map[string]any{"since": from, "until": to, "measurements": rows, "count": len(rows)})
 	})
+
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_body_composition_summary", Description: "Read-only. Latest, oldest, average and change for weight and BIA body composition, with derived fat, muscle and water masses.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in windowInput) (*mcp.CallToolResult, any, error) {
+		snap, from, to, err := loadWindow(ctx, s, in.Since, in.Until, 365)
+		if err != nil {
+			return snapshotError(err)
+		}
+		var rows []zepp.Body
+		for _, x := range snap.Body {
+			if inRange(x.Date, from, to) {
+				rows = append(rows, x)
+			}
+		}
+		sort.Slice(rows, func(i, j int) bool { return rows[i].Date < rows[j].Date })
+		result := map[string]any{"since": from, "until": to, "count": len(rows)}
+		if len(rows) == 0 {
+			result["latest"] = nil
+			return api.ToolResult(result)
+		}
+		oldest, latest := rows[0], rows[len(rows)-1]
+		result["oldest"] = bodyComposition(oldest)
+		result["latest"] = bodyComposition(latest)
+		result["averages"] = bodyAverages(rows)
+		result["change"] = bodyChanges(oldest, latest)
+		result["note"] = "Derived masses use weight × percentage / 100; old BIA records may only have percentages."
+		return api.ToolResult(result)
+	})
 }
 
 func registerAnalytics(s *api.Server) {
@@ -386,6 +413,44 @@ func registerAnalytics(s *api.Server) {
 			return api.ErrorResult("trend_failed", err.Error(), "")
 		}
 		return api.ToolResult(map[string]any{"since": from, "until": to, "trend": trend})
+	})
+
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_recovery_trend", Description: "Read-only. Weekly trends for readiness, HRV, respiratory rate and Body Charge. Metric is readiness_score, hrv_rmssd_ms, hrv_sdnn_ms, respiratory_rate, body_charge or all.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in recoveryInput) (*mcp.CallToolResult, any, error) {
+		metric := strings.TrimSpace(in.Metric)
+		if metric == "" {
+			metric = "all"
+		}
+		names := recoveryMetricNames
+		if metric != "all" {
+			if !validRecoveryMetric(metric) {
+				return api.ErrorResult("invalid_metric", "unknown recovery metric "+metric, "Use readiness_score, hrv_rmssd_ms, hrv_sdnn_ms, respiratory_rate, body_charge or all.")
+			}
+			names = []string{metric}
+		}
+		from, to, err := parseWindow(in.Since, in.Until, 30, time.Now())
+		if err != nil {
+			return api.ErrorResult("invalid_time", err.Error(), "Pass RFC3339 timestamps or dates.")
+		}
+		trends := map[string]zepp.Trend{}
+		failures := map[string]string{}
+		total := 0
+		for _, name := range names {
+			samples, err := recoverySamples(ctx, s, name, from, to)
+			if err != nil {
+				failures[name] = err.Error()
+				continue
+			}
+			trends[name] = zepp.BuildTrendSamples(name, samples)
+			total += len(samples)
+		}
+		if len(trends) == 0 {
+			return api.ErrorResult("recovery_failed", "no recovery metric could be read", "Check the apptoken, region and whether the device records readiness, HRV or Body Charge.")
+		}
+		result := map[string]any{"since": from, "until": to, "metric": metric, "trends": trends, "count": total}
+		if len(failures) > 0 {
+			result["errors"] = failures
+		}
+		return api.ToolResult(result)
 	})
 
 	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "compare_periods", Description: "Read-only. Compare average daily metrics between two date ranges.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in compareInput) (*mcp.CallToolResult, any, error) {
@@ -536,6 +601,13 @@ type trendInput struct {
 	Metric string `json:"metric,omitempty"`
 }
 
+type recoveryInput struct {
+	windowInput
+	Metric string `json:"metric,omitempty"`
+}
+
+var recoveryMetricNames = []string{"readiness_score", "hrv_rmssd_ms", "hrv_sdnn_ms", "respiratory_rate", "body_charge"}
+
 type compareInput struct {
 	From1 string `json:"from1"`
 	To1   string `json:"to1"`
@@ -652,6 +724,181 @@ func filterSnapshot(snap *zepp.Snapshot, from, to string) zepp.Snapshot {
 	}
 	return out
 }
+
+func validRecoveryMetric(metric string) bool {
+	for _, name := range recoveryMetricNames {
+		if name == metric {
+			return true
+		}
+	}
+	return false
+}
+
+func recoverySamples(ctx context.Context, s *api.Server, metric, from, to string) ([]zepp.Sample, error) {
+	var samples []zepp.Sample
+	switch metric {
+	case "readiness_score":
+		rows, err := s.Readiness(ctx, from, to)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row.Score != nil && inRange(row.Date, from, to) {
+				samples = append(samples, zepp.Sample{Date: row.Date, Value: float64(*row.Score)})
+			}
+		}
+	case "hrv_rmssd_ms":
+		rows, err := s.HRV(ctx, from, to)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row.RMSSDAvg != nil && inRange(row.Date, from, to) {
+				samples = append(samples, zepp.Sample{Date: row.Date, Value: *row.RMSSDAvg})
+			}
+		}
+	case "hrv_sdnn_ms":
+		rows, err := s.HRV(ctx, from, to)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row.SDNNAvg != nil && inRange(row.Date, from, to) {
+				samples = append(samples, zepp.Sample{Date: row.Date, Value: *row.SDNNAvg})
+			}
+		}
+	case "respiratory_rate":
+		rows, err := s.RespiratoryRate(ctx, from, to)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row.Avg != nil && inRange(row.Date, from, to) {
+				samples = append(samples, zepp.Sample{Date: row.Date, Value: *row.Avg})
+			}
+		}
+	case "body_charge":
+		rows, err := s.BodyCharge(ctx, from, to)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			if row.Avg != nil && inRange(row.Date, from, to) {
+				samples = append(samples, zepp.Sample{Date: row.Date, Value: *row.Avg})
+			}
+		}
+	default:
+		return nil, fmt.Errorf("unknown recovery metric %q", metric)
+	}
+	return samples, nil
+}
+
+func bodyComposition(b zepp.Body) map[string]any {
+	out := map[string]any{"date": b.Date, "weight_kg": b.WeightKg}
+	if !b.Timestamp.IsZero() {
+		out["timestamp"] = b.Timestamp
+	}
+	if b.BMI > 0 {
+		out["bmi"] = b.BMI
+	}
+	if v, ok := derivedMass(b.WeightKg, b.BodyFatPct); ok {
+		out["body_fat_pct"] = b.BodyFatPct
+		out["fat_mass_kg"] = v
+	}
+	if v, ok := derivedMass(b.WeightKg, b.MusclePct); ok {
+		out["muscle_pct"] = b.MusclePct
+		out["muscle_mass_kg"] = v
+	}
+	if v, ok := derivedMass(b.WeightKg, b.WaterPct); ok {
+		out["body_water_pct"] = b.WaterPct
+		out["body_water_kg"] = v
+	}
+	if b.BoneMassKg > 0 {
+		out["bone_mass_kg"] = b.BoneMassKg
+	}
+	if b.VisceralFat > 0 {
+		out["visceral_fat"] = b.VisceralFat
+	}
+	if b.BMR > 0 {
+		out["bmr"] = b.BMR
+	}
+	if b.MetabolicAge > 0 {
+		out["metabolic_age"] = b.MetabolicAge
+	}
+	return out
+}
+
+func bodyAverages(rows []zepp.Body) map[string]any {
+	out := map[string]any{}
+	metrics := map[string]func(zepp.Body) float64{
+		"weight_kg":      func(b zepp.Body) float64 { return b.WeightKg },
+		"bmi":            func(b zepp.Body) float64 { return b.BMI },
+		"body_fat_pct":   func(b zepp.Body) float64 { return b.BodyFatPct },
+		"body_water_pct": func(b zepp.Body) float64 { return b.WaterPct },
+		"muscle_pct":     func(b zepp.Body) float64 { return b.MusclePct },
+		"bone_mass_kg":   func(b zepp.Body) float64 { return b.BoneMassKg },
+	}
+	for name, value := range metrics {
+		if avg, ok := bodyAverage(rows, value); ok {
+			out[name] = roundTool1(avg)
+		}
+	}
+	return out
+}
+
+func bodyChanges(oldest, latest zepp.Body) map[string]any {
+	out := map[string]any{}
+	add := func(name string, before, after float64) {
+		if before > 0 && after > 0 {
+			out[name] = roundTool1(after - before)
+		}
+	}
+	add("weight_kg", oldest.WeightKg, latest.WeightKg)
+	add("body_fat_pct", oldest.BodyFatPct, latest.BodyFatPct)
+	add("muscle_pct", oldest.MusclePct, latest.MusclePct)
+	add("body_water_pct", oldest.WaterPct, latest.WaterPct)
+	oldFat, oldFatOK := derivedMass(oldest.WeightKg, oldest.BodyFatPct)
+	newFat, newFatOK := derivedMass(latest.WeightKg, latest.BodyFatPct)
+	if oldFatOK && newFatOK {
+		out["fat_mass_kg"] = roundTool1(newFat - oldFat)
+	}
+	oldMuscle, oldMuscleOK := derivedMass(oldest.WeightKg, oldest.MusclePct)
+	newMuscle, newMuscleOK := derivedMass(latest.WeightKg, latest.MusclePct)
+	if oldMuscleOK && newMuscleOK {
+		out["muscle_mass_kg"] = roundTool1(newMuscle - oldMuscle)
+	}
+	oldWater, oldWaterOK := derivedMass(oldest.WeightKg, oldest.WaterPct)
+	newWater, newWaterOK := derivedMass(latest.WeightKg, latest.WaterPct)
+	if oldWaterOK && newWaterOK {
+		out["body_water_kg"] = roundTool1(newWater - oldWater)
+	}
+	return out
+}
+
+func bodyAverage(rows []zepp.Body, value func(zepp.Body) float64) (float64, bool) {
+	var sum float64
+	var count int
+	for _, row := range rows {
+		v := value(row)
+		if v > 0 {
+			sum += v
+			count++
+		}
+	}
+	if count == 0 {
+		return 0, false
+	}
+	return sum / float64(count), true
+}
+
+func derivedMass(weight, percent float64) (float64, bool) {
+	if weight <= 0 || percent <= 0 {
+		return 0, false
+	}
+	return roundTool1(weight * percent / 100), true
+}
+
+func roundTool1(v float64) float64 { return math.Round(v*10) / 10 }
 
 func page[T any](rows []T, limit, offset, max int) []T {
 	if limit <= 0 {

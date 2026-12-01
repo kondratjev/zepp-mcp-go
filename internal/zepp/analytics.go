@@ -53,7 +53,11 @@ func BuildTrend(s Snapshot, metric string) (Trend, error) {
 	if !Metrics[metric] {
 		return Trend{}, fmt.Errorf("unknown metric %q", metric)
 	}
-	samples := Series(s, metric)
+	return BuildTrendSamples(metric, Series(s, metric)), nil
+}
+
+func BuildTrendSamples(metric string, samples []Sample) Trend {
+	sort.Slice(samples, func(i, j int) bool { return samples[i].Date < samples[j].Date })
 	t := Trend{Metric: metric, Points: []TrendPoint{}}
 	for _, sample := range samples {
 		day, err := time.Parse("2006-01-02", sample.Date)
@@ -75,7 +79,7 @@ func BuildTrend(s Snapshot, metric string) (Trend, error) {
 	}
 	t.Count = len(samples)
 	if len(samples) == 0 {
-		return t, nil
+		return t
 	}
 	first, last := samples[0].Value, samples[len(samples)-1].Value
 	minV, maxV, sum := first, first, 0.0
@@ -93,7 +97,7 @@ func BuildTrend(s Snapshot, metric string) (Trend, error) {
 	t.First, t.Last, t.Change = &first, &last, &change
 	t.Min, t.Max, t.Avg = &minV, &maxV, &avg
 	t.SlopePerWeek = slope(t.Points)
-	return t, nil
+	return t
 }
 
 func slope(points []TrendPoint) *float64 {

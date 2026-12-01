@@ -24,7 +24,7 @@ var allToolNames = []string{
 	"get_readiness", "get_hrv", "get_respiratory_rate", "get_body_charge",
 	"get_sleep_breathing", "get_daily_health",
 	"get_spo2", "get_pai", "get_skin_temperature", "get_health_events",
-	"get_body_measurements", "get_trend", "compare_periods", "get_raw_collection",
+	"get_body_measurements", "get_body_composition_summary", "get_trend", "get_recovery_trend", "compare_periods", "get_raw_collection",
 	"refresh_sync", "export_data",
 }
 
@@ -103,6 +103,17 @@ func TestToolsListAndReads(t *testing.T) {
 	readiness := callJSON(t, cs, "get_readiness", map[string]any{})
 	if readiness["count"].(float64) != 1 || firstRow(t, readiness, "readiness")["readiness_score"].(float64) != 80 {
 		t.Fatalf("readiness = %v", readiness)
+	}
+	recovery := callJSON(t, cs, "get_recovery_trend", map[string]any{})
+	trends, _ := recovery["trends"].(map[string]any)
+	readinessTrend, _ := trends["readiness_score"].(map[string]any)
+	if recovery["count"].(float64) != 5 || len(trends) != 5 || readinessTrend["last"].(float64) != 80 {
+		t.Fatalf("recovery = %v", recovery)
+	}
+	bodySummary := callJSON(t, cs, "get_body_composition_summary", map[string]any{})
+	bodyLatest, _ := bodySummary["latest"].(map[string]any)
+	if bodySummary["count"].(float64) != 2 || bodyLatest["weight_kg"].(float64) != 80 || bodyLatest["fat_mass_kg"].(float64) != 20 {
+		t.Fatalf("body summary = %v", bodySummary)
 	}
 	hrv := callJSON(t, cs, "get_hrv", map[string]any{})
 	if hrv["count"].(float64) != 1 || firstRow(t, hrv, "hrv")["rmssd_avg_ms"].(float64) != 42.5 {
@@ -192,7 +203,8 @@ func contentText(res *mcp.CallToolResult) string {
 
 func fakeZepp(t *testing.T) *httptest.Server {
 	t.Helper()
-	today := time.Now().Format("2006-01-02")
+	now := time.Now()
+	today := now.Format("2006-01-02")
 	summary, _ := json.Marshal(map[string]any{"stp": map[string]any{"ttl": 1000, "dis": 700, "cal": 30}})
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("apptoken") != "token-1" {
@@ -209,7 +221,16 @@ func fakeZepp(t *testing.T) *httptest.Server {
 		case "/v1/sport/run/history.json":
 			writeJSON(w, map[string]any{"data": map[string]any{"summary": []any{}}})
 		case "/users/777/members/-1/weightRecords":
-			writeJSON(w, map[string]any{"items": []any{}})
+			writeJSON(w, map[string]any{"items": []any{
+				map[string]any{"generatedTime": now.AddDate(0, 0, -30).UnixMilli(), "summary": map[string]any{
+					"weight": 82, "bmi": 26, "fatRate": 27, "muscleRate": 55, "bodyWaterRate": 50,
+					"boneMass": 3.1, "visceralFat": 10, "metabolism": 1750, "muscleAge": 40,
+				}},
+				map[string]any{"generatedTime": now.UnixMilli(), "summary": map[string]any{
+					"weight": 80, "bmi": 25.4, "fatRate": 25, "muscleRate": 56, "bodyWaterRate": 51,
+					"boneMass": 3, "visceralFat": 9, "metabolism": 1700, "muscleAge": 35,
+				}},
+			}})
 		case "/users/777/devices":
 			writeJSON(w, map[string]any{"items": []any{map[string]any{"macAddress": "AA:BB", "deviceName": "Amazfit", "model": "GTR", "activeStatus": true, "additionalInfo": `{"sn":"SN1","productVersion":"1.2","auth_key":"secret"}`}}})
 		case "/v1/sport/run/detail.json":
