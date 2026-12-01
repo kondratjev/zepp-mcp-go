@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -13,6 +14,10 @@ import (
 )
 
 type emptyInput struct{}
+
+type windowError struct{ message string }
+
+func (e *windowError) Error() string { return e.message }
 
 func readOnly() *mcp.ToolAnnotations {
 	return &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true}
@@ -38,7 +43,7 @@ func RegisterAll(s *api.Server) {
 func loadWindow(ctx context.Context, s *api.Server, since, until string, defaultDays int) (*zepp.Snapshot, string, string, error) {
 	from, to, err := parseWindow(since, until, defaultDays, time.Now())
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", &windowError{message: err.Error()}
 	}
 	snap, err := s.Snapshot(ctx, false)
 	if err != nil {
@@ -158,6 +163,10 @@ func counts(snap *zepp.Snapshot) map[string]int {
 func snapshotError(err error) (*mcp.CallToolResult, any, error) {
 	if err == nil {
 		return nil, nil, nil
+	}
+	var windowErr *windowError
+	if errors.As(err, &windowErr) {
+		return api.ErrorResult("invalid_time", windowErr.Error(), "Use RFC3339 timestamps or YYYY-MM-DD dates.")
 	}
 	code, hint := "sync_failed", "Call setup_credentials with an apptoken copied from user.huami.com."
 	if strings.Contains(strings.ToLower(err.Error()), "unknown profile") {

@@ -200,6 +200,34 @@ func TestCountsAndSnapshotError(t *testing.T) {
 	}
 }
 
+func TestLoadWindowInvalidTimeMapsToInvalidTime(t *testing.T) {
+	tests := []struct {
+		name         string
+		since, until string
+	}{
+		{name: "invalid since", since: "not-a-date"},
+		{name: "invalid until", until: "not-a-date"},
+		{name: "reversed window", since: "2026-12-02", until: "2026-12-01"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, _, err := loadWindow(t.Context(), nil, tt.since, tt.until, 30)
+			if err == nil {
+				t.Fatal("loadWindow() error = nil")
+			}
+			res, _, callErr := snapshotError(err)
+			if callErr != nil {
+				t.Fatal(callErr)
+			}
+			payload := decodeToolContent(t, res)
+			errObj, _ := payload["error"].(map[string]any)
+			if errObj["code"] != "invalid_time" {
+				t.Fatalf("code = %v, want invalid_time", errObj["code"])
+			}
+		})
+	}
+}
+
 type errUnknownProfile struct{}
 
 func (errUnknownProfile) Error() string { return "unknown profile \"ghost\": call setup_credentials" }
@@ -271,9 +299,9 @@ func TestToolValidationErrors(t *testing.T) {
 	}{
 		{name: "unknown trend metric", tool: "get_trend", args: map[string]any{"metric": "bogus"}, code: "invalid_metric"},
 		{name: "unknown recovery metric", tool: "get_recovery_trend", args: map[string]any{"metric": "bogus"}, code: "invalid_metric"},
-		{name: "invalid sleep since", tool: "get_sleep", args: map[string]any{"since": "yesterday"}, code: "sync_failed"},
-		{name: "invalid heart until", tool: "get_heart_rate", args: map[string]any{"until": "tomorrow"}, code: "sync_failed"},
-		{name: "invalid workout range", tool: "list_workouts", args: map[string]any{"since": "2026-12-01", "until": "2026-11-01"}, code: "sync_failed"},
+		{name: "invalid sleep since", tool: "get_sleep", args: map[string]any{"since": "yesterday"}, code: "invalid_time"},
+		{name: "invalid heart until", tool: "get_heart_rate", args: map[string]any{"until": "tomorrow"}, code: "invalid_time"},
+		{name: "invalid workout range", tool: "list_workouts", args: map[string]any{"since": "2026-12-01", "until": "2026-11-01"}, code: "invalid_time"},
 		{name: "compare invalid first range", tool: "compare_periods", args: map[string]any{"from1": "bad", "to1": "2026-11-30", "from2": "2026-11-01", "to2": "2026-11-30"}, code: "invalid_time"},
 		{name: "compare invalid second range", tool: "compare_periods", args: map[string]any{"from1": "2026-11-01", "to1": "2026-11-30", "from2": "2026-11-01", "to2": "bad"}, code: "invalid_time"},
 		{name: "invalid export dataset", tool: "export_data", args: map[string]any{"dataset": "unknown"}, code: "invalid_dataset"},
