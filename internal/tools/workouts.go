@@ -28,7 +28,7 @@ type trackInput struct {
 	Offset      int     `json:"offset,omitempty"`
 }
 
-func registerWorkouts(s *api.Server) {
+func registerWorkoutHistory(s *api.Server) {
 	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "list_workouts", Description: "Read-only. Workout history with type, duration, distance, calories and heart rate.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in workoutInput) (*mcp.CallToolResult, any, error) {
 		snap, from, to, err := loadWindow(ctx, s, in.Since, in.Until, 90)
 		if err != nil {
@@ -78,7 +78,9 @@ func registerWorkouts(s *api.Server) {
 		}
 		return api.ToolResult(analytics)
 	})
+}
 
+func registerWorkoutTracks(s *api.Server) {
 	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_workout_track", Description: "Read-only. Decoded GPS, altitude, heart-rate, cadence and power points for one workout.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in trackInput) (*mcp.CallToolResult, any, error) {
 		trackID := strings.TrimSpace(in.TrackID)
 		if trackID == "" {

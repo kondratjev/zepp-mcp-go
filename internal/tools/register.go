@@ -25,7 +25,9 @@ func writeNonIdempotent() *mcp.ToolAnnotations {
 func RegisterAll(s *api.Server) {
 	registerAuth(s)
 	registerMeasurements(s)
-	registerWorkouts(s)
+	registerWorkoutHistory(s)
+	registerDevices(s)
+	registerWorkoutTracks(s)
 	registerHealth(s)
 	registerBody(s)
 	registerAnalytics(s)

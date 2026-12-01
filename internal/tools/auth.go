@@ -25,7 +25,9 @@ func registerAuth(s *api.Server) {
 		}
 		return api.ToolResult(map[string]any{"user_id": snap.UserID, "region": profileRegion(s), "days": snap.Days, "fetched_at": snap.FetchedAt, "counts": counts(snap)})
 	})
+}
 
+func registerDevices(s *api.Server) {
 	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "list_devices", Description: "Read-only. Bound Zepp devices with model, firmware, serial and active state. Device auth keys are never returned.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, any, error) {
 		rows, err := s.Devices(ctx)
 		if err != nil {
