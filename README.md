@@ -4,6 +4,7 @@
 [![MCP 2025-06-18](https://img.shields.io/badge/MCP-2025--06--18-6E56CF)](https://modelcontextprotocol.io)
 [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Tools](https://img.shields.io/badge/tools-31-blue)](#-tools)
+[![Zepp MCP Server on Glama](https://glama.ai/mcp/servers/kondratjev/zepp-mcp-go/badges/score.svg)](https://glama.ai/mcp/servers/kondratjev/zepp-mcp-go)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/kondratjev/zepp-mcp-go)
 
 Read-only MCP server for the unofficial Zepp cloud. It reads daily activity, sleep,
