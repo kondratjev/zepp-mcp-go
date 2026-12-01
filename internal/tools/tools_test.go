@@ -112,8 +112,13 @@ func TestToolsListAndReads(t *testing.T) {
 	}
 	bodySummary := callJSON(t, cs, "get_body_composition_summary", map[string]any{})
 	bodyLatest, _ := bodySummary["latest"].(map[string]any)
+	bodyAverages, _ := bodySummary["averages"].(map[string]any)
+	bodyChange, _ := bodySummary["change"].(map[string]any)
 	if bodySummary["count"].(float64) != 2 || bodyLatest["weight_kg"].(float64) != 80 || bodyLatest["fat_mass_kg"].(float64) != 20 {
 		t.Fatalf("body summary = %v", bodySummary)
+	}
+	if bodyAverages["bmr"].(float64) != 1725 || bodyChange["bmr"].(float64) != -50 || bodyChange["visceral_fat"].(float64) != -1 {
+		t.Fatalf("body summary averages/change = %v / %v", bodyAverages, bodyChange)
 	}
 	hrv := callJSON(t, cs, "get_hrv", map[string]any{})
 	if hrv["count"].(float64) != 1 || firstRow(t, hrv, "hrv")["rmssd_avg_ms"].(float64) != 42.5 {

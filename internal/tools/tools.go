@@ -837,6 +837,21 @@ func bodyAverages(rows []zepp.Body) map[string]any {
 		"body_water_pct": func(b zepp.Body) float64 { return b.WaterPct },
 		"muscle_pct":     func(b zepp.Body) float64 { return b.MusclePct },
 		"bone_mass_kg":   func(b zepp.Body) float64 { return b.BoneMassKg },
+		"visceral_fat":   func(b zepp.Body) float64 { return float64(b.VisceralFat) },
+		"bmr":            func(b zepp.Body) float64 { return float64(b.BMR) },
+		"metabolic_age":  func(b zepp.Body) float64 { return float64(b.MetabolicAge) },
+		"fat_mass_kg": func(b zepp.Body) float64 {
+			v, _ := derivedMass(b.WeightKg, b.BodyFatPct)
+			return v
+		},
+		"muscle_mass_kg": func(b zepp.Body) float64 {
+			v, _ := derivedMass(b.WeightKg, b.MusclePct)
+			return v
+		},
+		"body_water_kg": func(b zepp.Body) float64 {
+			v, _ := derivedMass(b.WeightKg, b.WaterPct)
+			return v
+		},
 	}
 	for name, value := range metrics {
 		if avg, ok := bodyAverage(rows, value); ok {
@@ -857,6 +872,10 @@ func bodyChanges(oldest, latest zepp.Body) map[string]any {
 	add("body_fat_pct", oldest.BodyFatPct, latest.BodyFatPct)
 	add("muscle_pct", oldest.MusclePct, latest.MusclePct)
 	add("body_water_pct", oldest.WaterPct, latest.WaterPct)
+	add("bone_mass_kg", oldest.BoneMassKg, latest.BoneMassKg)
+	add("visceral_fat", float64(oldest.VisceralFat), float64(latest.VisceralFat))
+	add("bmr", float64(oldest.BMR), float64(latest.BMR))
+	add("metabolic_age", float64(oldest.MetabolicAge), float64(latest.MetabolicAge))
 	oldFat, oldFatOK := derivedMass(oldest.WeightKg, oldest.BodyFatPct)
 	newFat, newFatOK := derivedMass(latest.WeightKg, latest.BodyFatPct)
 	if oldFatOK && newFatOK {
