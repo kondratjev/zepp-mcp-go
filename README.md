@@ -3,14 +3,14 @@
 [![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![MCP 2025-06-18](https://img.shields.io/badge/MCP-2025--06--18-6E56CF)](https://modelcontextprotocol.io)
 [![MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Tools](https://img.shields.io/badge/tools-33-blue)](#-tools)
+[![Tools](https://img.shields.io/badge/tools-34-blue)](#-tools)
 [![Zepp MCP Server on Glama](https://glama.ai/mcp/servers/kondratjev/zepp-mcp-go/badges/score.svg)](https://glama.ai/mcp/servers/kondratjev/zepp-mcp-go)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/kondratjev/zepp-mcp-go)
 
 Read-only MCP server for the unofficial Zepp cloud. It reads daily activity, sleep,
 heart rate, workouts and body composition from an existing `apptoken`.
 
-33 tools, one Go binary, config in `~/.zepp-mcp/config.json`. Built on the official
+34 tools, one Go binary, config in `~/.zepp-mcp/config.json`. Built on the official
 [`modelcontextprotocol/go-sdk`](https://github.com/modelcontextprotocol/go-sdk).
 
 > [!IMPORTANT]
@@ -24,11 +24,13 @@ heart rate, workouts and body composition from an existing `apptoken`.
 - Sleep stages, duration, score and resting heart rate.
 - Minute-level passive heart rate for the last seven days.
 - Workout history and raw workout details (GPS, heart-rate and pace series when present), plus aerobic/anaerobic training effect, exercise load, RPE, VO2 max and SpO2 range.
+- Workout analytics: per-kilometre splits, heart-rate zone time and elevation gain.
 - Readiness, HRV, respiratory rate, Body Charge and sleep-breathing (ODI) recovery metrics, with weekly recovery trends.
 - Weight, BMI, body fat, muscle, water, bone mass, visceral fat and metabolic age, with derived fat/muscle/water masses and BIA summary.
 - Weekly trends and period comparison across eleven metrics.
 - Multiple config profiles over one HTTP endpoint via `X-MCP-User`.
 - CSV or JSON export.
+- Snapshots persist on disk and refresh incrementally, so a restart does not re-download the full history window.
 - stdio and stateless Streamable HTTP.
 - Optional AES-256-GCM encryption for the saved apptoken.
 - Failed upstream calls do not leak the apptoken or request URL.
@@ -39,7 +41,7 @@ Comparison with typical community Zepp MCP servers, as of November 2026.
 
 | | This server | Common community servers |
 | --- | --- | --- |
-| Tools | 33 | 3–10 |
+| Tools | 34 | 3–10 |
 | Auth | apptoken only; no password or 2FA | email/password or browser login |
 | Runtime | single Go binary | Python, Node or Cloudflare Worker |
 | Remote use | stdio + stateless HTTP, profiles via `X-MCP-User` | usually stdio only |
@@ -115,6 +117,7 @@ when you prefer to save the token through MCP instead of the environment.
 | `get_heart_rate` | Resting and minute-level passive heart rate. |
 | `list_workouts` | Workout history with type, duration, distance, calories and heart rate. |
 | `get_workout_detail` | Raw detail for one workout track id. |
+| `get_workout_analytics` | Km splits, heart-rate zones and elevation for one workout. |
 | `list_devices` | Bound devices with model, firmware and serial; device auth keys are never returned. |
 | `get_workout_track` | Decoded GPS, altitude, heart rate, cadence and power points for a workout. |
 | `export_workout_gpx` | Export one workout with a GPS track as GPX 1.1 text. |
@@ -142,7 +145,7 @@ when you prefer to save the token through MCP instead of the environment.
 | `get_trend` | Weekly trend and slope for steps, distance, calories, sleep, resting heart rate, weight or body composition. |
 | `get_recovery_trend` | Weekly readiness, HRV, respiratory-rate and Body Charge trends. |
 | `compare_periods` | Compare average daily metrics between two date ranges. |
-| `refresh_sync` | Bypass the five-minute cache and download a fresh snapshot. |
+| `refresh_sync` | Bypass the five-minute cache and merge a fresh incremental snapshot. |
 | `get_raw_collection` | Redacted raw payloads for `band`, `heart_rate`, `workouts` or `body`. |
 | `export_data` | Export daily, sleep, heart-rate, workout or body rows as CSV or JSON. |
 

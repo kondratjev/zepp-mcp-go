@@ -111,6 +111,28 @@ func registerHealth(s *api.Server) {
 		return api.ToolResult(detail)
 	})
 
+	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "get_workout_analytics", Description: "Read-only. Per-split pace, heart rate and elevation plus time in heart-rate zones for one workout. Zones use percentages of the workout max heart rate.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, in trackInput) (*mcp.CallToolResult, any, error) {
+		trackID := strings.TrimSpace(in.TrackID)
+		if trackID == "" {
+			return api.ErrorResult("track_required", "track_id is required", "Use list_workouts to get a track id.")
+		}
+		split := in.SplitMeters
+		if split <= 0 {
+			split = 1000
+		}
+		if split < 100 {
+			split = 100
+		}
+		if split > 10000 {
+			split = 10000
+		}
+		analytics, err := s.WorkoutAnalytics(ctx, trackID, strings.TrimSpace(in.Source), split)
+		if err != nil {
+			return api.ErrorResult("analytics_failed", err.Error(), "Check that the workout belongs to this account and has time or distance data.")
+		}
+		return api.ToolResult(analytics)
+	})
+
 	mcp.AddTool(s.MCP(), &mcp.Tool{Name: "list_devices", Description: "Read-only. Bound Zepp devices with model, firmware, serial and active state. Device auth keys are never returned.", Annotations: readOnly()}, func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyInput) (*mcp.CallToolResult, any, error) {
 		rows, err := s.Devices(ctx)
 		if err != nil {
@@ -575,10 +597,11 @@ type detailInput struct {
 }
 
 type trackInput struct {
-	TrackID string `json:"track_id"`
-	Source  string `json:"source,omitempty"`
-	Limit   int    `json:"limit,omitempty"`
-	Offset  int    `json:"offset,omitempty"`
+	TrackID     string  `json:"track_id"`
+	Source      string  `json:"source,omitempty"`
+	SplitMeters float64 `json:"split_meters,omitempty"`
+	Limit       int     `json:"limit,omitempty"`
+	Offset      int     `json:"offset,omitempty"`
 }
 
 type deepInput struct {

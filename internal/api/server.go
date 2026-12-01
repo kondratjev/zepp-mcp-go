@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -105,6 +107,12 @@ func (s *Server) Snapshot(ctx context.Context, refresh bool) (*zepp.Snapshot, er
 	st := s.state(name)
 	if !refresh {
 		st.mu.Lock()
+		if st.snapshot == nil {
+			if snap := s.loadSnapshot(name); snap != nil {
+				st.snapshot = snap
+				st.fetchedAt = snap.FetchedAt
+			}
+		}
 		if st.snapshot != nil && time.Since(st.fetchedAt) < s.ttl {
 			snap := st.snapshot
 			st.mu.Unlock()
@@ -140,10 +148,24 @@ func (s *Server) fetch(ctx context.Context, name string) (*zepp.Snapshot, error)
 		return nil, fmt.Errorf("unknown profile %q: call setup_credentials", name)
 	}
 	client := zepp.NewClient(zepp.Credentials{AppToken: profile.AppToken, Region: profile.Region, APIBase: profile.APIBase, UserID: profile.UserID, Timezone: profile.Timezone})
-	if _, err := client.Profile(ctx); err != nil {
+	profileInfo, err := client.Profile(ctx)
+	if err != nil {
 		return nil, err
 	}
-	snap, err := client.Sync(ctx, days)
+	previous := s.previousSnapshot(name)
+	if previous != nil && previous.UserID != "" && profileInfo.UserID != "" && previous.UserID != profileInfo.UserID {
+		previous = nil
+	}
+	from := incrementalStart(previous, days)
+	var snap zepp.Snapshot
+	if !from.IsZero() {
+		snap, err = client.SyncFrom(ctx, days, from)
+		if err == nil {
+			snap = zepp.MergeSnapshots(*previous, snap)
+		}
+	} else {
+		snap, err = client.Sync(ctx, days)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +182,84 @@ func (s *Server) fetch(ctx context.Context, name string) (*zepp.Snapshot, error)
 	st.fetchedAt = time.Now()
 	st.lastErr = nil
 	st.mu.Unlock()
+	s.saveSnapshot(name, &snap)
 	return &snap, nil
+}
+
+func (s *Server) previousSnapshot(name string) *zepp.Snapshot {
+	st := s.state(name)
+	st.mu.Lock()
+	snap := st.snapshot
+	st.mu.Unlock()
+	if snap != nil {
+		return snap
+	}
+	return s.loadSnapshot(name)
+}
+
+func incrementalStart(previous *zepp.Snapshot, days int) time.Time {
+	if previous == nil || previous.FetchedAt.IsZero() || previous.Days < days {
+		return time.Time{}
+	}
+	// Overlap two days so late sleep and workout writes are picked up.
+	return previous.FetchedAt.AddDate(0, 0, -2)
+}
+
+func (s *Server) snapshotPath(name string) string {
+	encoded := base64.RawURLEncoding.EncodeToString([]byte(name))
+	return filepath.Join(filepath.Dir(s.cfg.Path()), "snapshots", encoded+".json")
+}
+
+func (s *Server) loadSnapshot(name string) *zepp.Snapshot {
+	data, err := os.ReadFile(s.snapshotPath(name))
+	if err != nil {
+		return nil
+	}
+	var snap zepp.Snapshot
+	if json.Unmarshal(data, &snap) != nil || snap.FetchedAt.IsZero() {
+		return nil
+	}
+	if p := s.cfg.GetProfile(name); p != nil && p.UserID != "" && snap.UserID != "" && p.UserID != snap.UserID {
+		return nil
+	}
+	return &snap
+}
+
+func (s *Server) saveSnapshot(name string, snap *zepp.Snapshot) {
+	if p := s.cfg.GetProfile(name); p == nil || p.UserID != "" && snap.UserID != "" && p.UserID != snap.UserID {
+		return
+	}
+	data, err := json.Marshal(snap)
+	if err != nil {
+		return
+	}
+	path := s.snapshotPath(name)
+	dir := filepath.Dir(path)
+	if os.MkdirAll(dir, 0o700) != nil {
+		return
+	}
+	tmp, err := os.CreateTemp(dir, ".snapshot-*")
+	if err != nil {
+		return
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if tmp.Chmod(0o600) != nil {
+		tmp.Close()
+		return
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return
+	}
+	if tmp.Close() != nil {
+		return
+	}
+	_ = os.Rename(tmpName, path)
+}
+
+func (s *Server) removeSnapshot(name string) {
+	_ = os.Remove(s.snapshotPath(name))
 }
 
 func (s *Server) Region() string {
@@ -213,6 +312,29 @@ func (s *Server) WorkoutTrack(ctx context.Context, trackID, source string) (zepp
 		return zepp.WorkoutTrack{}, err
 	}
 	return client.WorkoutTrack(ctx, trackID, source, start)
+}
+
+func (s *Server) WorkoutAnalytics(ctx context.Context, trackID, source string, splitMeters float64) (zepp.WorkoutAnalytics, error) {
+	var workout zepp.Workout
+	if snap, err := s.Snapshot(ctx, false); err == nil {
+		for _, w := range snap.Workouts {
+			if w.ID == trackID {
+				workout = w
+				if source == "" {
+					source = w.Source
+				}
+				break
+			}
+		}
+	}
+	detail, err := s.WorkoutDetail(ctx, trackID, source)
+	if err != nil {
+		return zepp.WorkoutAnalytics{}, err
+	}
+	if workout.ID == "" {
+		workout = zepp.Workout{ID: trackID, Source: source}
+	}
+	return zepp.ParseWorkoutAnalytics(detail, workout, splitMeters)
 }
 
 func (s *Server) Stress(ctx context.Context, from, to string) ([]zepp.Stress, error) {
@@ -368,6 +490,7 @@ func (s *Server) Setup(ctx context.Context, in SetupInput) (config.Profile, erro
 	st.fetchedAt = time.Time{}
 	st.lastErr = nil
 	st.mu.Unlock()
+	s.removeSnapshot(name)
 	return p, nil
 }
 

@@ -18,8 +18,8 @@ var version = "dev"
 const instructions = `Zepp MCP server reads activity, sleep, heart rate, workouts and body composition from the unofficial Zepp cloud.
 
 1. SETUP: call check_auth_status. If no apptoken is saved, sign in at https://user.huami.com/privacy2/index.html, copy the apptoken cookie and call setup_credentials with it. The token persists in ~/.zepp-mcp/config.json.
-2. READ: get_daily_summary, get_daily_health, get_sleep, get_sleep_breathing, get_heart_rate, get_hrv, get_respiratory_rate, get_readiness, get_body_charge, list_workouts, get_workout_detail, list_devices, get_workout_track, export_workout_gpx, get_stress, get_training_load, get_sport_load, get_vo2_max, get_spo2, get_pai, get_skin_temperature, get_health_events, get_body_measurements, get_body_composition_summary, get_trend, get_recovery_trend, compare_periods, get_raw_collection and export_data.
-3. SYNC: the first read logs in with the apptoken and downloads the configured history window (default 2200 days). Snapshots are cached for five minutes; refresh_sync forces a fresh download.
+2. READ: get_daily_summary, get_daily_health, get_sleep, get_sleep_breathing, get_heart_rate, get_hrv, get_respiratory_rate, get_readiness, get_body_charge, list_workouts, get_workout_detail, get_workout_analytics, list_devices, get_workout_track, export_workout_gpx, get_stress, get_training_load, get_sport_load, get_vo2_max, get_spo2, get_pai, get_skin_temperature, get_health_events, get_body_measurements, get_body_composition_summary, get_trend, get_recovery_trend, compare_periods, get_raw_collection and export_data.
+3. SYNC: the first read logs in with the apptoken and downloads the configured history window (default 2200 days). Snapshots persist on disk and refresh incrementally; refresh_sync bypasses the five-minute cache.
 
 The API is unofficial. Every tool except setup_credentials is read-only. Over HTTP, X-MCP-User selects the profile; stdio uses "default".`
 

@@ -18,7 +18,7 @@ import (
 
 var allToolNames = []string{
 	"check_auth_status", "setup_credentials", "get_profile", "get_daily_summary",
-	"get_sleep", "get_heart_rate", "list_workouts", "get_workout_detail",
+	"get_sleep", "get_heart_rate", "list_workouts", "get_workout_detail", "get_workout_analytics",
 	"list_devices", "get_workout_track", "export_workout_gpx",
 	"get_stress", "get_training_load", "get_sport_load", "get_vo2_max",
 	"get_readiness", "get_hrv", "get_respiratory_rate", "get_body_charge",
@@ -166,6 +166,10 @@ func TestToolsListAndReads(t *testing.T) {
 	if !strings.Contains(gpx["content"].(string), "<trkpt") {
 		t.Fatalf("gpx = %v", gpx)
 	}
+	analytics := callJSON(t, cs, "get_workout_analytics", map[string]any{"track_id": "1756000000", "split_meters": 1000})
+	if splits, ok := analytics["splits"].([]any); !ok || len(splits) != 2 {
+		t.Fatalf("analytics = %v", analytics)
+	}
 }
 
 func firstRow(t *testing.T, payload map[string]any, key string) map[string]any {
@@ -240,7 +244,7 @@ func fakeZepp(t *testing.T) *httptest.Server {
 			writeJSON(w, map[string]any{"items": []any{map[string]any{"macAddress": "AA:BB", "deviceName": "Amazfit", "model": "GTR", "activeStatus": true, "additionalInfo": `{"sn":"SN1","productVersion":"1.2","auth_key":"secret"}`}}})
 		case "/v1/sport/run/detail.json":
 			writeJSON(w, map[string]any{"data": map[string]any{
-				"time": "0;10;10", "longitude_latitude": "0,0;100,100;100,100", "altitude": "0;100000;100000",
+				"time": "0;10;10", "distance": "0;1000;2000", "longitude_latitude": "0,0;100,100;100,100", "altitude": "0;100000;100000",
 				"heart_rate": "0,100;10,5", "gait": "0,1.1,170;10,0,2", "power": "0,200;10,10",
 			}})
 		case "/users/777/events":

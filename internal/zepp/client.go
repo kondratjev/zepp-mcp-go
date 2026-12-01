@@ -110,11 +110,29 @@ func (c *Client) Profile(ctx context.Context) (Profile, error) {
 }
 
 func (c *Client) Sync(ctx context.Context, days int) (Snapshot, error) {
+	return c.syncFrom(ctx, days, time.Time{})
+}
+
+func (c *Client) SyncFrom(ctx context.Context, days int, from time.Time) (Snapshot, error) {
+	return c.syncFrom(ctx, days, from)
+}
+
+func (c *Client) syncFrom(ctx context.Context, days int, from time.Time) (Snapshot, error) {
 	if days <= 0 {
 		days = DefaultDays
 	}
 	now := time.Now().In(c.loc)
 	to := now.Format("2006-01-02")
+	windowStart := now.AddDate(0, 0, -(days - 1))
+	if !from.IsZero() {
+		from = from.In(c.loc)
+		if from.After(now) {
+			from = now
+		}
+		if from.After(windowStart) {
+			windowStart = from
+		}
+	}
 
 	// Zepp returns at most about 30 days per call.
 	daysMap := map[string]map[string]any{}
@@ -122,8 +140,8 @@ func (c *Client) Sync(ctx context.Context, days int) (Snapshot, error) {
 	uid := c.creds.UserID
 	for end := now; ; {
 		start := end.AddDate(0, 0, -29)
-		if start.Before(now.AddDate(0, 0, -(days - 1))) {
-			start = now.AddDate(0, 0, -(days - 1))
+		if start.Before(windowStart) {
+			start = windowStart
 		}
 		payload, err := c.band(ctx, "summary", start.Format("2006-01-02"), end.Format("2006-01-02"))
 		if err != nil {
@@ -136,7 +154,7 @@ func (c *Client) Sync(ctx context.Context, days int) (Snapshot, error) {
 		for date, day := range dayMap(payload) {
 			daysMap[date] = day
 		}
-		if !start.After(now.AddDate(0, 0, -(days - 1))) {
+		if !start.After(windowStart) {
 			break
 		}
 		end = start.AddDate(0, 0, -1)
@@ -190,7 +208,11 @@ func (c *Client) Sync(ctx context.Context, days int) (Snapshot, error) {
 		}
 	}
 
-	hrFrom := now.AddDate(0, 0, -(min(days, maxHRDays) - 1)).Format("2006-01-02")
+	hrStart := now.AddDate(0, 0, -(min(days, maxHRDays) - 1))
+	if windowStart.After(hrStart) {
+		hrStart = windowStart
+	}
+	hrFrom := hrStart.Format("2006-01-02")
 	if hrPayload, err := c.band(ctx, "detail", hrFrom, to); err == nil {
 		snap.HeartRate = parseHeartRate(hrPayload, c.loc)
 		snap.Raw["heart_rate"] = hrPayload
