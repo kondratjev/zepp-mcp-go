@@ -6,7 +6,7 @@ COPY . .
 ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/zepp-mcp ./cmd/zepp-mcp
 
-FROM alpine:3.24
+FROM alpine:3.25
 LABEL io.modelcontextprotocol.server.name="io.github.kondratjev/zepp-mcp-go"
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -g 10001 app \
